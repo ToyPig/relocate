@@ -25,3 +25,14 @@ require_once __DIR__ . '/includes/class-wpsm-storage.php';
 require_once __DIR__ . '/includes/class-wpsm-changes.php';
 require_once __DIR__ . '/includes/class-wpsm-package.php';
 require_once __DIR__ . '/includes/class-wpsm-receiver.php';
+require_once __DIR__ . '/includes/class-wpsm-remote.php';
+
+add_action(
+	'plugins_loaded',
+	function () {
+		if ( is_multisite() ) {
+			return; // Multisite is not supported.
+		}
+		WPSM_Remote::init();
+	}
+);
