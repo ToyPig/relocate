@@ -70,9 +70,6 @@ class WPSM_Changes {
 			return array();
 		}
 		$excludes = array();
-		if ( 'uploads' === $area ) {
-			$excludes = array( 'wp-site-mover-data', 'cache', 'wc-logs' );
-		}
 		return array_map(
 			function ( $f ) use ( $area ) {
 				return $area . '/' . $f;

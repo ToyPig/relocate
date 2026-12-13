@@ -59,10 +59,6 @@ class WPSM_Storage {
 		$content = self::content_rel();
 		$list    = array(
 			$content . '/' . self::FOLDER,
-			$content . '/backups-dup-lite',
-			$content . '/backups-dup-pro',
-			$content . '/ai1wm-backups',
-			$content . '/updraft',
 			$content . '/cache',
 			$content . '/upgrade',
 			$content . '/upgrade-temp-backup',
