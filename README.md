@@ -1,6 +1,6 @@
 # WP Site Mover
 
-A WordPress plugin that copies a whole site to another host (like Duplicator) and then keeps pushing later changes from one site to the other.
+A WordPress plugin that copies a whole site to another host and then keeps pushing later changes from one site to the other.
 
 ## Install
 
@@ -26,7 +26,7 @@ What the installer does:
 - swaps MySQL 8 collations for ones MariaDB hosts know,
 - writes `wp-config.php` with the new database details, fresh security keys, `WP_ENVIRONMENT_TYPE` (production by default) and `WP_DEBUG` off.
 
-Left out of packages: `.git`, `node_modules`, other backup plugins' folders (Duplicator, All-in-One, UpdraftPlus), caches and WP Site Mover's own storage. Add more with the `wpsm_excludes` filter.
+Left out of packages: `.git`, `node_modules`, other backup plugins' storage folders, caches and WP Site Mover's own storage. Add more with the `wpsm_excludes` filter.
 
 ## 2. Send changes (after the first move)
 

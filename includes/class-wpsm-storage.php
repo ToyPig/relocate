@@ -60,7 +60,6 @@ class WPSM_Storage {
 		$list    = array(
 			$content . '/' . self::FOLDER,
 			$content . '/backups-dup-lite',
-			$content . '/duplicator-backups',
 			$content . '/backups-dup-pro',
 			$content . '/ai1wm-backups',
 			$content . '/updraft',
