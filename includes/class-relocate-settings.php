@@ -2,7 +2,7 @@
 /**
  * User settings that are not tied to one site's connection.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -10,9 +10,9 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Plugin settings: folders to ignore.
  */
-class WPSM_Settings {
+class Relocate_Settings {
 
-	const OPTION = 'wpsm_options';
+	const OPTION = 'relocate_options';
 
 	/**
 	 * Settings with defaults.
@@ -89,10 +89,10 @@ class WPSM_Settings {
 	 */
 	public static function export() {
 		return array(
-			'plugin'   => 'wp-site-mover',
+			'plugin'   => 'relocate',
 			'type'     => 'settings',
 			'format'   => 1,
-			'version'  => WPSM_VERSION,
+			'version'  => RELOCATE_VERSION,
 			'source'   => home_url(),
 			'exported' => gmdate( 'c' ),
 			'settings' => array(
@@ -106,14 +106,14 @@ class WPSM_Settings {
 	 *
 	 * @param mixed $data Decoded export.
 	 * @return array Saved settings.
-	 * @throws RuntimeException When the data is not a WP Site Mover settings export.
+	 * @throws RuntimeException When the data is not a Relocate settings export.
 	 */
 	public static function import( $data ) {
-		if ( ! is_array( $data ) || ( $data['plugin'] ?? '' ) !== 'wp-site-mover' || ( $data['type'] ?? '' ) !== 'settings' || ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
-			throw new RuntimeException( esc_html__( 'This is not a WP Site Mover settings file.', 'wp-site-mover' ) );
+		if ( ! is_array( $data ) || ( $data['plugin'] ?? '' ) !== 'relocate' || ( $data['type'] ?? '' ) !== 'settings' || ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
+			throw new RuntimeException( esc_html__( 'This is not a Relocate settings file.', 'relocate' ) );
 		}
 		if ( (int) ( $data['format'] ?? 0 ) > 1 ) {
-			throw new RuntimeException( esc_html__( 'The settings were exported by a newer WP Site Mover. Update the plugin on this site first.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'The settings were exported by a newer Relocate. Update the plugin on this site first.', 'relocate' ) );
 		}
 		$changes = array();
 		if ( isset( $data['settings']['excludes'] ) ) {

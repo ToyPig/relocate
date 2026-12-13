@@ -1,14 +1,14 @@
-# WP Site Mover
+# Relocate
 
 A WordPress plugin that copies a whole site to another host and then keeps pushing later changes from one site to the other.
 
 ## Install
 
-Download `wp-site-mover-x.y.z.zip` from the [releases page](https://github.com/jordantrainor/wp-site-mover/releases), then upload it under **Plugins → Add New → Upload Plugin** and activate it.
+Download `relocate-x.y.z.zip` from the [releases page](https://github.com/jordantrainor/wp-site-mover/releases), then upload it under **Plugins → Add New → Upload Plugin** and activate it.
 
 ## 1. Full copy (first move)
 
-**Tools → WP Site Mover → Full copy → Build package** packs every file and the whole database into one archive, and writes a standalone `installer.php`. Each package has an **install key** shown next to it.
+**Tools → Relocate → Full copy → Build package** packs every file and the whole database into one archive, and writes a standalone `installer.php`. Each package has an **install key** shown next to it.
 
 On the new host:
 
@@ -26,11 +26,11 @@ What the installer does:
 - swaps MySQL 8 collations for ones MariaDB hosts know,
 - writes `wp-config.php` with the new database details, fresh security keys, `WP_ENVIRONMENT_TYPE` (production by default) and `WP_DEBUG` off.
 
-Left out of packages: `.git`, `node_modules`, `wp-content/cache`, `wp-content/upgrade`, `debug.log` and WP Site Mover's own storage. Add your own under **Settings** (see below) or with the `wpsm_excludes` filter.
+Left out of packages: `.git`, `node_modules`, `wp-content/cache`, `wp-content/upgrade`, `debug.log` and Relocate's own storage. Add your own under **Settings** (see below) or with the `relocate_excludes` filter.
 
 ## 2. Send changes (after the first move)
 
-**Tools → WP Site Mover → Send changes** sends only what you pick:
+**Tools → Relocate → Send changes** sends only what you pick:
 
 - **Files**: changed files in the themes, plugins and uploads you tick, counted since the last package or send. Files deleted here are deleted there too (themes, plugins, uploads only).
 - **Pages, posts and blocks**: the ones you tick (recently edited ones are ticked for you), with their images, featured images, custom fields, categories/tags and parent pages. A post is matched to the same post on the other site even when the IDs differ, and image and block references in the content are rewritten to the other site's IDs.
@@ -46,17 +46,17 @@ Two ways to deliver:
 
 ## 3. Settings
 
-**Tools → WP Site Mover → Settings** holds a list of folders and files to ignore, one per line, relative to the WordPress folder (for example `wp-content/uploads/big-videos`). A folder covers everything inside it. Ignored paths are left out of full packages and change files, and a site never writes or deletes anything on its own list when it receives changes.
+**Tools → Relocate → Settings** holds a list of folders and files to ignore, one per line, relative to the WordPress folder (for example `wp-content/uploads/big-videos`). A folder covers everything inside it. Ignored paths are left out of full packages and change files, and a site never writes or deletes anything on its own list when it receives changes.
 
 To use the same list on another site, **Export settings file** and import it there, or press **Send to …** to send it to the connected site. Connection addresses and keys are never included.
 
 ## WP-CLI
 
 ```
-wp site-mover package [--dir=<folder>]      # build a full package
-wp site-mover list
-wp site-mover changes --areas=themes/my-theme,uploads --posts=12,15 --menus=3 --options=identity,customizer [--push]
-wp site-mover apply <change-file.zip>
+wp relocate package [--dir=<folder>]      # build a full package
+wp relocate list
+wp relocate changes --areas=themes/my-theme,uploads --posts=12,15 --menus=3 --options=identity,customizer [--push]
+wp relocate apply <change-file.zip>
 ```
 
 ## Limits (v0.1)
@@ -68,9 +68,9 @@ wp site-mover apply <change-file.zip>
 
 ## Releasing
 
-1. Bump the version in `wp-site-mover.php` (header and `WPSM_VERSION`) and the `Stable tag` in `readme.txt`, and add a changelog entry.
+1. Bump the version in `relocate.php` (header and `RELOCATE_VERSION`) and the `Stable tag` in `readme.txt`, and add a changelog entry.
 2. Commit, then tag and push: `git tag v0.1.0 && git push origin main --tags`.
-3. The Release workflow checks the versions match, builds `wp-site-mover-<version>.zip` with `git archive` and publishes a GitHub release.
+3. The Release workflow checks the versions match, builds `relocate-<version>.zip` with `git archive` and publishes a GitHub release.
 
 ## License
 

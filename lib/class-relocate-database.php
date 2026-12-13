@@ -4,10 +4,12 @@
  *
  * Also embedded in the standalone installer.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
-if ( ! class_exists( 'WPSM_Database' ) ) :
+defined( 'ABSPATH' ) || exit; // Stripped from the generated installer.
+
+if ( ! class_exists( 'Relocate_Database' ) ) :
 
 	/**
 	 * Dumps tables to a SQL file and imports such a file.
@@ -16,7 +18,7 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 	 * statement ends with ";\n". Values never contain raw newlines because
 	 * they are escaped, so a line ending in ";" always closes a statement.
 	 */
-	class WPSM_Database {
+	class Relocate_Database {
 
 		/**
 		 * Connection.
@@ -71,16 +73,17 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 		 * @param string   $file   Target file.
 		 * @param string[] $tables Tables.
 		 * @return array<string,int> Rows per table.
+		 * @throws RuntimeException On failure.
 		 */
 		public function dump( $file, array $tables ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 			$fh = fopen( $file, 'wb' );
 			if ( ! $fh ) {
-				throw new RuntimeException( 'Cannot write ' . $file );
+				throw new RuntimeException( esc_html( 'Cannot write ' . $file ) );
 			}
 			$this->db->set_charset( 'utf8mb4' );
 
-			$this->write( $fh, '-- WP Site Mover database dump, ' . gmdate( 'c' ) . "\n" );
+			$this->write( $fh, '-- Relocate database dump, ' . gmdate( 'c' ) . "\n" );
 			$this->write( $fh, "SET NAMES utf8mb4;\n" );
 			$this->write( $fh, "SET FOREIGN_KEY_CHECKS = 0;\n" );
 			$this->write( $fh, "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n" );
@@ -90,7 +93,7 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 				$t      = self::ident( $table );
 				$create = $this->db->query( "SHOW CREATE TABLE {$t}" );
 				if ( ! $create ) {
-					throw new RuntimeException( 'Cannot read table ' . $table . ': ' . $this->db->error );
+					throw new RuntimeException( esc_html( 'Cannot read table ' . $table . ': ' . $this->db->error ) );
 				}
 				$row = $create->fetch_row();
 				$create->free();
@@ -113,12 +116,13 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 		 * @param resource $fh    File.
 		 * @param string   $table Table.
 		 * @return int Rows.
+		 * @throws RuntimeException On failure.
 		 */
 		private function dump_rows( $fh, $table ) {
 			$t      = self::ident( $table );
 			$result = $this->db->query( "SELECT * FROM {$t}", MYSQLI_USE_RESULT );
 			if ( ! $result ) {
-				throw new RuntimeException( 'Cannot read rows of ' . $table . ': ' . $this->db->error );
+				throw new RuntimeException( esc_html( 'Cannot read rows of ' . $table . ': ' . $this->db->error ) );
 			}
 
 			$binary = array();
@@ -166,6 +170,7 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 		 *
 		 * @param resource $fh   File.
 		 * @param string   $data Data.
+		 * @throws RuntimeException On failure.
 		 */
 		private function write( $fh, $data ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
@@ -181,12 +186,13 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 		 * @param string $old_prefix Prefix used in the dump.
 		 * @param string $new_prefix Prefix to create.
 		 * @return int Statements run.
+		 * @throws RuntimeException On failure.
 		 */
 		public function import( $file, $old_prefix, $new_prefix ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 			$fh = fopen( $file, 'rb' );
 			if ( ! $fh ) {
-				throw new RuntimeException( 'Cannot read ' . $file );
+				throw new RuntimeException( esc_html( 'Cannot read ' . $file ) );
 			}
 			$this->db->set_charset( 'utf8mb4' );
 			$supports_0900 = $this->supports_collation( 'utf8mb4_0900_ai_ci' );
@@ -204,7 +210,7 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 				$sql    = $this->rewrite_statement( rtrim( $buffer ), $old_prefix, $new_prefix, $supports_0900 );
 				$buffer = '';
 				if ( ! $this->db->query( $sql ) ) {
-					throw new RuntimeException( 'SQL error: ' . $this->db->error . ' in: ' . substr( $sql, 0, 200 ) );
+					throw new RuntimeException( esc_html( 'SQL error: ' . $this->db->error . ' in: ' . substr( $sql, 0, 200 ) ) );
 				}
 				++$count;
 			}
@@ -259,6 +265,7 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 		 * Drops tables.
 		 *
 		 * @param string[] $tables Tables.
+		 * @throws RuntimeException On failure.
 		 */
 		public function drop( array $tables ) {
 			if ( empty( $tables ) ) {
@@ -267,7 +274,7 @@ if ( ! class_exists( 'WPSM_Database' ) ) :
 			$this->db->query( 'SET FOREIGN_KEY_CHECKS = 0' );
 			foreach ( $tables as $table ) {
 				if ( ! $this->db->query( 'DROP TABLE IF EXISTS ' . self::ident( $table ) ) ) {
-					throw new RuntimeException( 'Cannot drop ' . $table . ': ' . $this->db->error );
+					throw new RuntimeException( esc_html( 'Cannot drop ' . $table . ': ' . $this->db->error ) );
 				}
 			}
 			$this->db->query( 'SET FOREIGN_KEY_CHECKS = 1' );

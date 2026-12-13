@@ -5,7 +5,7 @@
  * Only what the bundle lists is touched. Users, comments and any content
  * that exists only on this site are left alone.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Applies a bundle.
  */
-class WPSM_Receiver {
+class Relocate_Receiver {
 
 	/**
 	 * Source post id => local post id.
@@ -39,7 +39,7 @@ class WPSM_Receiver {
 	/**
 	 * URL/path replacer.
 	 *
-	 * @var WPSM_Search_Replace
+	 * @var Relocate_Search_Replace
 	 */
 	private $replacer;
 
@@ -62,24 +62,24 @@ class WPSM_Receiver {
 	 * @throws RuntimeException On a bad bundle.
 	 */
 	public function apply( $path ) {
-		WPSM_Storage::long_job();
+		Relocate_Storage::long_job();
 
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $path ) ) {
-			throw new RuntimeException( __( 'The bundle could not be opened.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'The bundle could not be opened.', 'relocate' ) );
 		}
 		$bundle = json_decode( (string) $zip->getFromName( 'bundle.json' ), true );
 		if ( ! is_array( $bundle ) || ! isset( $bundle['format'] ) ) {
 			$zip->close();
-			throw new RuntimeException( __( 'This is not a WP Site Mover change bundle.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'This is not a Relocate change bundle.', 'relocate' ) );
 		}
-		if ( (int) $bundle['format'] > WPSM_Changes::FORMAT ) {
+		if ( (int) $bundle['format'] > Relocate_Changes::FORMAT ) {
 			$zip->close();
-			throw new RuntimeException( __( 'The bundle was made by a newer WP Site Mover. Update the plugin on this site first.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'The bundle was made by a newer Relocate. Update the plugin on this site first.', 'relocate' ) );
 		}
 
-		$this->replacer = new WPSM_Search_Replace(
-			WPSM_Search_Replace::build_pairs( $bundle['source_home'], home_url(), $bundle['source_abspath'], wp_normalize_path( untrailingslashit( ABSPATH ) ) )
+		$this->replacer = new Relocate_Search_Replace(
+			Relocate_Search_Replace::build_pairs( $bundle['source_home'], home_url(), $bundle['source_abspath'], wp_normalize_path( untrailingslashit( ABSPATH ) ) )
 		);
 
 		// Content is trusted (signed or uploaded by an admin): keep it as sent.
@@ -108,7 +108,7 @@ class WPSM_Receiver {
 		wp_cache_flush();
 
 		/* translators: %s: source site address */
-		array_unshift( $this->log, sprintf( __( 'Changes from %s applied.', 'wp-site-mover' ), $bundle['source_home'] ) );
+		array_unshift( $this->log, sprintf( __( 'Changes from %s applied.', 'relocate' ), $bundle['source_home'] ) );
 		return array(
 			'log'      => $this->log,
 			'warnings' => $this->warnings,
@@ -122,9 +122,9 @@ class WPSM_Receiver {
 	 * @param array      $bundle Bundle data.
 	 */
 	private function apply_files( ZipArchive $zip, array $bundle ) {
-		$self    = 'plugins/' . basename( WPSM_DIR ) . '/';
+		$self    = 'plugins/' . basename( RELOCATE_DIR ) . '/';
 		$allowed = array_flip( isset( $bundle['files'] ) ? $bundle['files'] : array() );
-		$count   = WPSM_Files::extract(
+		$count   = Relocate_Files::extract(
 			$zip,
 			WP_CONTENT_DIR,
 			function ( $entry ) use ( $self, $allowed ) {
@@ -132,7 +132,7 @@ class WPSM_Receiver {
 					return null;
 				}
 				$rel = substr( $entry, 6 );
-				if ( ! isset( $allowed[ $rel ] ) || 0 === strpos( $rel, $self ) || 0 === strpos( $rel, WPSM_Storage::FOLDER ) || WPSM_Storage::is_excluded( WPSM_Storage::content_rel() . '/' . $rel ) ) {
+				if ( ! isset( $allowed[ $rel ] ) || 0 === strpos( $rel, $self ) || Relocate_Storage::is_storage( $rel ) || Relocate_Storage::is_excluded( Relocate_Storage::content_rel() . '/' . $rel ) ) {
 					return null;
 				}
 				return $rel;
@@ -141,7 +141,7 @@ class WPSM_Receiver {
 
 		$deleted = 0;
 		foreach ( isset( $bundle['deleted'] ) ? $bundle['deleted'] : array() as $rel ) {
-			if ( ! WPSM_Files::safe_entry( $rel ) || 0 === strpos( $rel, $self ) || ! preg_match( '#^(themes|plugins|uploads|mu-plugins)/#', $rel ) || WPSM_Storage::is_excluded( WPSM_Storage::content_rel() . '/' . $rel ) ) {
+			if ( ! Relocate_Files::safe_entry( $rel ) || 0 === strpos( $rel, $self ) || Relocate_Storage::is_storage( $rel ) || ! preg_match( '#^(themes|plugins|uploads|mu-plugins)/#', $rel ) || Relocate_Storage::is_excluded( Relocate_Storage::content_rel() . '/' . $rel ) ) {
 				continue;
 			}
 			$path = WP_CONTENT_DIR . '/' . $rel;
@@ -153,14 +153,14 @@ class WPSM_Receiver {
 
 		if ( $count || $deleted ) {
 			/* translators: 1: files written, 2: files deleted */
-			$this->log[] = sprintf( __( 'Files: %1$d written, %2$d deleted.', 'wp-site-mover' ), $count, $deleted );
+			$this->log[] = sprintf( __( 'Files: %1$d written, %2$d deleted.', 'relocate' ), $count, $deleted );
 		}
 	}
 
 	/**
 	 * Finds the local post for a reference.
 	 *
-	 * @param array|null $ref Reference from WPSM_Changes::ref().
+	 * @param array|null $ref Reference from Relocate_Changes::ref().
 	 * @return int
 	 */
 	private function resolve( $ref ) {
@@ -191,7 +191,7 @@ class WPSM_Receiver {
 		global $wpdb;
 		if ( $uid ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = '_wpsm_uid' AND pm.meta_value = %s AND p.post_type <> 'revision' LIMIT 1", $uid ) );
+			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.meta_value = %s AND p.post_type <> 'revision' LIMIT 1", Relocate_Changes::UID_META, $uid ) );
 			if ( $id ) {
 				return $id;
 			}
@@ -277,7 +277,7 @@ class WPSM_Receiver {
 		}
 
 		/* translators: 1: created count, 2: updated count */
-		$this->log[] = sprintf( __( 'Content: %1$d created, %2$d updated.', 'wp-site-mover' ), $created, $updated );
+		$this->log[] = sprintf( __( 'Content: %1$d created, %2$d updated.', 'relocate' ), $created, $updated );
 	}
 
 	/**
@@ -317,11 +317,11 @@ class WPSM_Receiver {
 		$id = $existing ? wp_update_post( wp_slash( $data ), true ) : wp_insert_post( wp_slash( $data ), true );
 		if ( is_wp_error( $id ) ) {
 			/* translators: 1: title, 2: error */
-			$this->warnings[] = sprintf( __( 'Could not save "%1$s": %2$s', 'wp-site-mover' ), $p['title'], $id->get_error_message() );
+			$this->warnings[] = sprintf( __( 'Could not save "%1$s": %2$s', 'relocate' ), $p['title'], $id->get_error_message() );
 			return 0;
 		}
 
-		update_post_meta( $id, '_wpsm_uid', $p['uid'] );
+		update_post_meta( $id, Relocate_Changes::UID_META, $p['uid'] );
 
 		foreach ( $p['meta'] as $key => $values ) {
 			delete_post_meta( $id, $key );
@@ -473,10 +473,10 @@ class WPSM_Receiver {
 			}
 
 			/* translators: 1: menu name, 2: item count */
-			$this->log[] = sprintf( __( 'Menu "%1$s": %2$d items.', 'wp-site-mover' ), $m['name'], count( $item_map ) );
+			$this->log[] = sprintf( __( 'Menu "%1$s": %2$d items.', 'relocate' ), $m['name'], count( $item_map ) );
 			if ( $skipped ) {
 				/* translators: 1: count, 2: menu name */
-				$this->warnings[] = sprintf( __( '%1$d items in menu "%2$s" point at pages this site does not have yet; send those pages too.', 'wp-site-mover' ), $skipped, $m['name'] );
+				$this->warnings[] = sprintf( __( '%1$d items in menu "%2$s" point at pages this site does not have yet; send those pages too.', 'relocate' ), $skipped, $m['name'] );
 			}
 		}
 	}
@@ -495,7 +495,7 @@ class WPSM_Receiver {
 			if ( 'customizer' === $group ) {
 				if ( get_stylesheet() !== $bundle['stylesheet'] ) {
 					/* translators: %s: theme folder */
-					$this->warnings[] = sprintf( __( 'Customizer settings skipped: this site is not using the %s theme.', 'wp-site-mover' ), $bundle['stylesheet'] );
+					$this->warnings[] = sprintf( __( 'Customizer settings skipped: this site is not using the %s theme.', 'relocate' ), $bundle['stylesheet'] );
 					continue;
 				}
 				foreach ( $values as $key => $value ) {
@@ -513,15 +513,15 @@ class WPSM_Receiver {
 					$local = $ref ? $this->resolve( $ref ) : 0;
 					if ( $ref && ! $local ) {
 						/* translators: 1: setting, 2: page slug */
-						$this->warnings[] = sprintf( __( '%1$s not changed: this site has no "%2$s" yet; send that page too.', 'wp-site-mover' ), $key, $ref['slug'] );
+						$this->warnings[] = sprintf( __( '%1$s not changed: this site has no "%2$s" yet; send that page too.', 'relocate' ), $key, $ref['slug'] );
 						continue;
 					}
 					update_option( $key, $local );
 				}
 			}
-			$labels = WPSM_Changes::option_groups();
+			$labels = Relocate_Changes::option_groups();
 			/* translators: %s: settings group */
-			$this->log[] = sprintf( __( 'Settings: %s.', 'wp-site-mover' ), isset( $labels[ $group ] ) ? $labels[ $group ] : $group );
+			$this->log[] = sprintf( __( 'Settings: %s.', 'relocate' ), isset( $labels[ $group ] ) ? $labels[ $group ] : $group );
 		}
 	}
 }
