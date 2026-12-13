@@ -56,7 +56,7 @@ class WPSM_Remote {
 	 * @return string
 	 */
 	public static function new_key() {
-		return 'smk_' . WPSM_Files::token( 24 );
+		return 'wpsmk_' . WPSM_Files::token( 24 );
 	}
 
 	/**

@@ -205,10 +205,10 @@ class WPSM_Changes {
 	 * @return string
 	 */
 	public static function uid( $post_id ) {
-		$uid = get_post_meta( $post_id, '_sm_uid', true );
+		$uid = get_post_meta( $post_id, '_wpsm_uid', true );
 		if ( ! $uid ) {
 			$uid = wp_generate_uuid4();
-			update_post_meta( $post_id, '_sm_uid', $uid );
+			update_post_meta( $post_id, '_wpsm_uid', $uid );
 		}
 		return $uid;
 	}
@@ -414,7 +414,7 @@ class WPSM_Changes {
 	 * @return array
 	 */
 	public static function export_post( WP_Post $post ) {
-		$skip_meta = array( '_edit_lock', '_edit_last', '_sm_uid', '_thumbnail_id', '_wp_old_slug', '_wp_old_date', '_encloseme', '_pingme', '_wp_trash_meta_status', '_wp_trash_meta_time' );
+		$skip_meta = array( '_edit_lock', '_edit_last', '_wpsm_uid', '_thumbnail_id', '_wp_old_slug', '_wp_old_date', '_encloseme', '_pingme', '_wp_trash_meta_status', '_wp_trash_meta_time' );
 		$meta      = array();
 		foreach ( get_post_meta( $post->ID ) as $key => $values ) {
 			if ( in_array( $key, $skip_meta, true ) ) {

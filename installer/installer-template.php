@@ -215,7 +215,7 @@ final class WPSM_Installer {
 			fclose( $stream );
 			fclose( $out );
 
-			$tmp_prefix = 'smtmp' . substr( WPSM_Files::token( 3 ), 0, 5 ) . '_';
+			$tmp_prefix = 'wpsmtmp' . substr( WPSM_Files::token( 3 ), 0, 5 ) . '_';
 			$sql->drop( $sql->tables( $tmp_prefix ) );
 			$statements  = $sql->import( $tmp_sql, $manifest['table_prefix'], $tmp_prefix );
 			$this->log[] = "Imported the database ({$statements} statements).";

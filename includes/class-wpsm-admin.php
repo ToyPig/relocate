@@ -21,7 +21,7 @@ class WPSM_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		foreach ( array( 'build_package', 'delete_package', 'download', 'send_changes', 'receive_upload', 'save_receive', 'save_remote', 'test_remote' ) as $action ) {
-			add_action( 'admin_post_sm_' . $action, array( __CLASS__, 'handle_' . $action ) );
+			add_action( 'admin_post_wpsm_' . $action, array( __CLASS__, 'handle_' . $action ) );
 		}
 		add_filter( 'plugin_action_links_' . plugin_basename( WPSM_FILE ), array( __CLASS__, 'action_links' ) );
 	}
@@ -374,7 +374,7 @@ class WPSM_Admin {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'wpsm_save_remote' );
 		echo '<input type="hidden" name="action" value="wpsm_save_remote"><table class="form-table"><tr><th><label for="wpsm-remote-url">' . esc_html__( 'Site address', 'wp-site-mover' ) . '</label></th><td><input id="wpsm-remote-url" class="regular-text" type="url" name="remote_url" placeholder="https://example.org" value="' . esc_attr( $s['remote_url'] ) . '"></td></tr>';
-		echo '<tr><th><label for="wpsm-remote-key">' . esc_html__( 'Connection key', 'wp-site-mover' ) . '</label></th><td><input id="wpsm-remote-key" class="regular-text" type="password" name="remote_key" autocomplete="off" placeholder="' . esc_attr( $s['remote_key'] ? __( 'Saved (leave blank to keep)', 'wp-site-mover' ) : 'smk_…' ) . '"></td></tr></table>';
+		echo '<tr><th><label for="wpsm-remote-key">' . esc_html__( 'Connection key', 'wp-site-mover' ) . '</label></th><td><input id="wpsm-remote-key" class="regular-text" type="password" name="remote_key" autocomplete="off" placeholder="' . esc_attr( $s['remote_key'] ? __( 'Saved (leave blank to keep)', 'wp-site-mover' ) : 'wpsmk_…' ) . '"></td></tr></table>';
 		echo '<button class="button">' . esc_html__( 'Save and test connection', 'wp-site-mover' ) . '</button></form></div>';
 
 		// What to send.

@@ -191,7 +191,7 @@ class WPSM_Receiver {
 		global $wpdb;
 		if ( $uid ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = '_sm_uid' AND pm.meta_value = %s AND p.post_type <> 'revision' LIMIT 1", $uid ) );
+			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = '_wpsm_uid' AND pm.meta_value = %s AND p.post_type <> 'revision' LIMIT 1", $uid ) );
 			if ( $id ) {
 				return $id;
 			}
@@ -321,7 +321,7 @@ class WPSM_Receiver {
 			return 0;
 		}
 
-		update_post_meta( $id, '_sm_uid', $p['uid'] );
+		update_post_meta( $id, '_wpsm_uid', $p['uid'] );
 
 		foreach ( $p['meta'] as $key => $values ) {
 			delete_post_meta( $id, $key );
