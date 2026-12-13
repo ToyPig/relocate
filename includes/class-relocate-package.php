@@ -2,7 +2,7 @@
 /**
  * Full-site packages: archive (files + database) and standalone installer.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -10,9 +10,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Builds, lists, serves and deletes packages.
  */
-class WPSM_Package {
+class Relocate_Package {
 
-	const OPTION = 'wpsm_packages';
+	const OPTION = 'relocate_packages';
+
+	/**
+	 * Direct-access guard line in the installer template and library files, removed from the generated installer.
+	 */
+	const INSTALLER_GUARD = "defined( 'ABSPATH' ) || exit; // Stripped from the generated installer.\n";
 
 	/**
 	 * All packages, newest first.
@@ -50,35 +55,35 @@ class WPSM_Package {
 	 */
 	public static function build() {
 		global $wpdb;
-		WPSM_Storage::long_job();
+		Relocate_Storage::long_job();
 
 		if ( ! class_exists( 'ZipArchive' ) ) {
-			throw new RuntimeException( __( 'The PHP zip extension is missing.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'The PHP zip extension is missing.', 'relocate' ) );
 		}
 
-		$id      = WPSM_Files::token( 6 );
+		$id      = Relocate_Files::token( 6 );
 		$slug    = sanitize_title( wp_parse_url( home_url(), PHP_URL_HOST ) . wp_parse_url( home_url(), PHP_URL_PATH ) );
 		$name    = ( $slug ? $slug : 'site' ) . '_' . gmdate( 'Ymd-His' );
 		$archive = $name . '_' . $id . '_archive.zip';
-		$sqlfile = WPSM_Storage::path( $id . '-database.sql' );
-		$zipfile = WPSM_Storage::path( $archive );
+		$sqlfile = Relocate_Storage::path( $id . '-database.sql' );
+		$zipfile = Relocate_Storage::path( $archive );
 		$key     = self::install_key();
 
 		try {
 			// Database.
-			$db     = new WPSM_Database( WPSM_Storage::mysqli() );
+			$db     = new Relocate_Database( Relocate_Storage::mysqli() );
 			$tables = $db->tables( $wpdb->prefix );
 			$rows   = $db->dump( $sqlfile, $tables );
 
 			// Files.
 			$root  = untrailingslashit( ABSPATH );
-			$files = WPSM_Files::walk( $root, WPSM_Storage::excludes() );
+			$files = Relocate_Files::walk( $root, Relocate_Storage::excludes() );
 
 			$zip = new ZipArchive();
 			if ( true !== $zip->open( $zipfile, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
-				throw new RuntimeException( __( 'Could not create the archive file.', 'wp-site-mover' ) );
+				throw new RuntimeException( esc_html__( 'Could not create the archive file.', 'relocate' ) );
 			}
-			$bytes = WPSM_Files::add_to_zip( $zip, $root, $files, 'files/' );
+			$bytes = Relocate_Files::add_to_zip( $zip, $root, $files, 'files/' );
 
 			// wp-config.php may live one folder above WordPress.
 			if ( ! in_array( 'wp-config.php', $files, true ) && is_file( dirname( $root ) . '/wp-config.php' ) && ! is_file( dirname( $root ) . '/wp-settings.php' ) ) {
@@ -86,7 +91,7 @@ class WPSM_Package {
 			}
 
 			$manifest = array(
-				'plugin_version' => WPSM_VERSION,
+				'plugin_version' => RELOCATE_VERSION,
 				'created'        => gmdate( 'c' ),
 				'site_name'      => get_bloginfo( 'name' ),
 				'home'           => home_url(),
@@ -99,10 +104,10 @@ class WPSM_Package {
 				'tables'         => $rows,
 				'file_count'     => count( $files ),
 			);
-			$zip->addFromString( 'wp-site-mover/manifest.json', wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
-			$zip->addFile( $sqlfile, 'wp-site-mover/database.sql' );
+			$zip->addFromString( 'relocate/manifest.json', wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			$zip->addFile( $sqlfile, 'relocate/database.sql' );
 			if ( ! $zip->close() ) {
-				throw new RuntimeException( __( 'Could not finish writing the archive (disk full?).', 'wp-site-mover' ) );
+				throw new RuntimeException( esc_html__( 'Could not finish writing the archive (disk full?).', 'relocate' ) );
 			}
 		} finally {
 			if ( file_exists( $sqlfile ) ) {
@@ -112,7 +117,7 @@ class WPSM_Package {
 
 		$installer = $name . '_' . $id . '_installer.php.txt';
 		self::write_installer(
-			WPSM_Storage::path( $installer ),
+			Relocate_Storage::path( $installer ),
 			array(
 				'name'     => $name,
 				'archive'  => $archive,
@@ -142,7 +147,7 @@ class WPSM_Package {
 		update_option( self::OPTION, $all, false );
 
 		// A full package is the new starting point for "push changes".
-		WPSM_Changes::record_baseline();
+		Relocate_Changes::record_baseline();
 
 		return $record;
 	}
@@ -152,21 +157,22 @@ class WPSM_Package {
 	 *
 	 * @param string $path   Target path.
 	 * @param array  $config Installer config.
+	 * @throws RuntimeException On failure.
 	 */
 	public static function write_installer( $path, array $config ) {
-		$template = file_get_contents( WPSM_DIR . '/installer/installer-template.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$template = file_get_contents( RELOCATE_DIR . '/installer/installer-template.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$library  = '';
-		foreach ( array( 'class-wpsm-search-replace.php', 'class-wpsm-database.php', 'class-wpsm-files.php' ) as $file ) {
-			$code     = file_get_contents( WPSM_DIR . '/lib/' . $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		foreach ( array( 'class-relocate-search-replace.php', 'class-relocate-database.php', 'class-relocate-files.php' ) as $file ) {
+			$code     = file_get_contents( RELOCATE_DIR . '/lib/' . $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 			$library .= "\n" . preg_replace( '/^<\?php\s*/', '', $code ) . "\n";
 		}
 		$out = str_replace(
-			array( "'%%WPSM_CONFIG%%'", '/*WPSM_LIBRARY*/' ),
-			array( var_export( $config, true ), $library ), // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
+			array( "'%%RELOCATE_CONFIG%%'", '/*RELOCATE_LIBRARY*/', self::INSTALLER_GUARD ),
+			array( var_export( $config, true ), $library, '' ), // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
 			$template
 		);
 		if ( false === file_put_contents( $path, $out ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			throw new RuntimeException( __( 'Could not write the installer.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'Could not write the installer.', 'relocate' ) );
 		}
 	}
 
@@ -197,7 +203,7 @@ class WPSM_Package {
 		$all = get_option( self::OPTION, array() );
 		if ( isset( $all[ $id ] ) ) {
 			foreach ( array( 'archive', 'installer' ) as $k ) {
-				$path = WPSM_Storage::path( $all[ $id ][ $k ] );
+				$path = Relocate_Storage::path( $all[ $id ][ $k ] );
 				if ( file_exists( $path ) ) {
 					wp_delete_file( $path );
 				}
@@ -216,11 +222,11 @@ class WPSM_Package {
 	public static function send( $id, $part ) {
 		$package = self::get( $id );
 		if ( ! $package || ! in_array( $part, array( 'archive', 'installer' ), true ) ) {
-			wp_die( esc_html__( 'Package not found.', 'wp-site-mover' ), 404 );
+			wp_die( esc_html__( 'Package not found.', 'relocate' ), 404 );
 		}
-		$path = WPSM_Storage::path( $package[ $part ] );
+		$path = Relocate_Storage::path( $package[ $part ] );
 		if ( ! is_file( $path ) ) {
-			wp_die( esc_html__( 'The package file is missing.', 'wp-site-mover' ), 404 );
+			wp_die( esc_html__( 'The package file is missing.', 'relocate' ), 404 );
 		}
 		$filename = 'installer' === $part ? 'installer.php' : $package['archive'];
 		self::stream( $path, $filename, 'installer' === $part ? 'application/octet-stream' : 'application/zip' );

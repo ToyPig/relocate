@@ -5,16 +5,18 @@
  * This file has no WordPress dependency: it is also embedded in the
  * standalone installer.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
-if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
+defined( 'ABSPATH' ) || exit; // Stripped from the generated installer.
+
+if ( ! class_exists( 'Relocate_Search_Replace' ) ) :
 
 	/**
 	 * Replaces strings inside plain, serialized and JSON-encoded values,
 	 * and runs that replacement over database tables through mysqli.
 	 */
-	class WPSM_Search_Replace {
+	class Relocate_Search_Replace {
 
 		/**
 		 * Search => replace pairs, longest search first.
@@ -75,20 +77,20 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 				$no_scheme = preg_replace( '#^https?:#i', '', $url ); // //host/path.
 				$target    = $new_url;
 				// If the extra URL is a sub-path of home (e.g. /wp), keep the suffix.
-				if ( $url !== rtrim( $old_url, '/' ) && 0 === strpos( $url, rtrim( $old_url, '/' ) ) ) {
+				if ( rtrim( $old_url, '/' ) !== $url && 0 === strpos( $url, rtrim( $old_url, '/' ) ) ) {
 					$target = $new_url . substr( $url, strlen( rtrim( $old_url, '/' ) ) );
 				}
 				foreach ( array( 'http:' . $no_scheme, 'https:' . $no_scheme ) as $variant ) {
-					$pairs[ $variant ]                    = $target;
+					$pairs[ $variant ]                           = $target;
 					$pairs[ str_replace( '/', '\/', $variant ) ] = str_replace( '/', '\/', $target );
-					$pairs[ rawurlencode( $variant ) ]   = rawurlencode( $target );
+					$pairs[ rawurlencode( $variant ) ]           = rawurlencode( $target );
 				}
 			}
 
 			$old_path = rtrim( str_replace( '\\', '/', (string) $old_path ), '/' );
 			$new_path = rtrim( str_replace( '\\', '/', (string) $new_path ), '/' );
 			if ( '' !== $old_path && '' !== $new_path && $old_path !== $new_path && strlen( $old_path ) > 3 ) {
-				$pairs[ $old_path ]                         = $new_path;
+				$pairs[ $old_path ]                           = $new_path;
 				$pairs[ str_replace( '/', '\/', $old_path ) ] = str_replace( '/', '\/', $new_path );
 			}
 
@@ -200,7 +202,7 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 				$props[ $key ] = $this->replace( $value, $depth + 1 );
 			}
 			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
-			$array_s  = serialize( $props ); // a:N:{...}
+			$array_s  = serialize( $props ); // Gives a:N:{...}.
 			$object_s = 'O:' . strlen( $class ) . ':"' . $class . '":' . substr( $array_s, 2 );
 			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
 			$rebuilt = @unserialize( $object_s, array( 'allowed_classes' => false ) );
@@ -306,8 +308,8 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 					continue;
 				}
 
-				$changed            = $this->replace_in_table( $db, $table, $pk, array_values( array_diff( $text, $pk ) ) );
-				$report['rows']    += $changed;
+				$changed           = $this->replace_in_table( $db, $table, $pk, array_values( array_diff( $text, $pk ) ) );
+				$report['rows']   += $changed;
 				$report['tables'] += $changed > 0 ? 1 : 0;
 			}
 
@@ -322,17 +324,18 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 		 * @param string[] $pk    Primary key columns.
 		 * @param string[] $text  Text columns.
 		 * @return int Rows changed.
+		 * @throws RuntimeException On failure.
 		 */
 		private function replace_in_table( mysqli $db, $table, array $pk, array $text ) {
 			if ( empty( $text ) ) {
 				return 0;
 			}
-			$q       = function ( $name ) {
+			$q      = function ( $name ) {
 				return '`' . str_replace( '`', '``', $name ) . '`';
 			};
-			$t       = $q( $table );
-			$select  = implode( ', ', array_map( $q, array_merge( $pk, $text ) ) );
-			$likes   = array();
+			$t      = $q( $table );
+			$select = implode( ', ', array_map( $q, array_merge( $pk, $text ) ) );
+			$likes  = array();
 			foreach ( $text as $col ) {
 				foreach ( $this->searches() as $search ) {
 					$likes[] = $q( $col ) . " LIKE '%" . $db->real_escape_string( addcslashes( $search, '%_\\' ) ) . "%'";
@@ -354,7 +357,7 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 					$sql   .= ' ORDER BY ' . $q( $key ) . " LIMIT {$batch}";
 					$result = $db->query( $sql );
 					if ( ! $result ) {
-						throw new RuntimeException( 'Search-replace failed on ' . $table . ': ' . $db->error );
+						throw new RuntimeException( esc_html( 'Search-replace failed on ' . $table . ': ' . $db->error ) );
 					}
 					$rows = $result->fetch_all( MYSQLI_ASSOC );
 					$result->free();
@@ -362,7 +365,8 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 						$last     = $row[ $key ];
 						$changed += $this->update_row( $db, $t, $pk, $text, $row, $q );
 					}
-				} while ( count( $rows ) === $batch );
+					$fetched = count( $rows );
+				} while ( $fetched === $batch );
 				return $changed;
 			}
 
@@ -372,7 +376,7 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 				$order  = implode( ', ', array_map( $q, $pk ) );
 				$result = $db->query( "SELECT {$select} FROM {$t} ORDER BY {$order} LIMIT {$offset}, {$batch}" );
 				if ( ! $result ) {
-					throw new RuntimeException( 'Search-replace failed on ' . $table . ': ' . $db->error );
+					throw new RuntimeException( esc_html( 'Search-replace failed on ' . $table . ': ' . $db->error ) );
 				}
 				$rows = $result->fetch_all( MYSQLI_ASSOC );
 				$result->free();
@@ -380,7 +384,8 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 					$changed += $this->update_row( $db, $t, $pk, $text, $row, $q );
 				}
 				$offset += $batch;
-			} while ( count( $rows ) === $batch );
+				$fetched = count( $rows );
+			} while ( $fetched === $batch );
 			return $changed;
 		}
 
@@ -394,6 +399,7 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 		 * @param array    $row  Row.
 		 * @param callable $q    Identifier quoter.
 		 * @return int 1 if changed.
+		 * @throws RuntimeException On failure.
 		 */
 		private function update_row( mysqli $db, $t, array $pk, array $text, array $row, $q ) {
 			$sets = array();
@@ -414,7 +420,7 @@ if ( ! class_exists( 'WPSM_Search_Replace' ) ) :
 				$where[] = $q( $col ) . " = '" . $db->real_escape_string( (string) $row[ $col ] ) . "'";
 			}
 			if ( ! $db->query( "UPDATE {$t} SET " . implode( ', ', $sets ) . ' WHERE ' . implode( ' AND ', $where ) ) ) {
-				throw new RuntimeException( 'Update failed: ' . $db->error );
+				throw new RuntimeException( esc_html( 'Update failed: ' . $db->error ) );
 			}
 			++$this->changes;
 			return 1;

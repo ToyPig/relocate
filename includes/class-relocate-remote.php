@@ -2,7 +2,7 @@
 /**
  * Site-to-site push over the REST API, signed with a shared key.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -10,10 +10,10 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Remote push and receive.
  */
-class WPSM_Remote {
+class Relocate_Remote {
 
-	const SETTINGS  = 'wpsm_settings';
-	const NAMESPACE = 'wp-site-mover/v1';
+	const SETTINGS  = 'relocate_settings';
+	const NAMESPACE = 'relocate/v1';
 	const MAX_SKEW  = 300;
 
 	/**
@@ -56,7 +56,7 @@ class WPSM_Remote {
 	 * @return string
 	 */
 	public static function new_key() {
-		return 'wpsmk_' . WPSM_Files::token( 24 );
+		return 'rlk_' . Relocate_Files::token( 24 );
 	}
 
 	/**
@@ -95,7 +95,7 @@ class WPSM_Remote {
 	/**
 	 * String that gets signed.
 	 *
-	 * @param string $route Route, e.g. /wp-site-mover/v1/receive.
+	 * @param string $route Route, e.g. /relocate/v1/receive.
 	 * @param string $time  Unix time.
 	 * @param string $body  Raw body.
 	 * @return string
@@ -113,21 +113,21 @@ class WPSM_Remote {
 	public static function verify( WP_REST_Request $request ) {
 		$s = self::settings();
 		if ( ! $s['receive_enabled'] || ! $s['receive_key'] ) {
-			return new WP_Error( 'wpsm_off', __( 'Receiving changes is turned off on this site.', 'wp-site-mover' ), array( 'status' => 403 ) );
+			return new WP_Error( 'relocate_off', __( 'Receiving changes is turned off on this site.', 'relocate' ), array( 'status' => 403 ) );
 		}
-		$time = (string) $request->get_header( 'x_wpsm_time' );
-		$sig  = (string) $request->get_header( 'x_wpsm_signature' );
+		$time = (string) $request->get_header( 'x_relocate_time' );
+		$sig  = (string) $request->get_header( 'x_relocate_signature' );
 		if ( ! ctype_digit( $time ) || abs( time() - (int) $time ) > self::MAX_SKEW ) {
-			return new WP_Error( 'wpsm_time', __( 'Request too old or clocks out of sync.', 'wp-site-mover' ), array( 'status' => 401 ) );
+			return new WP_Error( 'relocate_time', __( 'Request too old or clocks out of sync.', 'relocate' ), array( 'status' => 401 ) );
 		}
 		$expected = hash_hmac( 'sha256', self::signing_string( $request->get_route(), $time, $request->get_body() ), $s['receive_key'] );
 		if ( ! hash_equals( $expected, $sig ) ) {
-			return new WP_Error( 'wpsm_signature', __( 'The connection key does not match.', 'wp-site-mover' ), array( 'status' => 401 ) );
+			return new WP_Error( 'relocate_signature', __( 'The connection key does not match.', 'relocate' ), array( 'status' => 401 ) );
 		}
 		// Each signature works once.
-		$seen = 'wpsm_sig_' . substr( $sig, 0, 40 );
+		$seen = 'relocate_sig_' . substr( $sig, 0, 40 );
 		if ( get_transient( $seen ) ) {
-			return new WP_Error( 'wpsm_replay', __( 'This request was already used.', 'wp-site-mover' ), array( 'status' => 401 ) );
+			return new WP_Error( 'relocate_replay', __( 'This request was already used.', 'relocate' ), array( 'status' => 401 ) );
 		}
 		set_transient( $seen, 1, self::MAX_SKEW * 2 );
 		return true;
@@ -142,7 +142,7 @@ class WPSM_Remote {
 		return array(
 			'name'    => get_bloginfo( 'name' ),
 			'home'    => home_url(),
-			'version' => WPSM_VERSION,
+			'version' => RELOCATE_VERSION,
 			'theme'   => get_stylesheet(),
 		);
 	}
@@ -155,13 +155,13 @@ class WPSM_Remote {
 	 */
 	public static function rest_settings( WP_REST_Request $request ) {
 		try {
-			$saved = WPSM_Settings::import( json_decode( $request->get_body(), true ) );
+			$saved = Relocate_Settings::import( json_decode( $request->get_body(), true ) );
 			return array(
 				'ok'       => true,
 				'excludes' => count( $saved['excludes'] ),
 			);
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'wpsm_settings', $e->getMessage(), array( 'status' => 400 ) );
+			return new WP_Error( 'relocate_settings', $e->getMessage(), array( 'status' => 400 ) );
 		}
 	}
 
@@ -172,12 +172,12 @@ class WPSM_Remote {
 	 * @return array|WP_Error
 	 */
 	public static function rest_receive( WP_REST_Request $request ) {
-		$path = WPSM_Storage::path( 'incoming_' . WPSM_Files::token( 8 ) . '.zip' );
+		$path = Relocate_Storage::path( 'incoming_' . Relocate_Files::token( 8 ) . '.zip' );
 		file_put_contents( $path, $request->get_body() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		try {
-			return WPSM_Receiver::apply_file( $path );
+			return Relocate_Receiver::apply_file( $path );
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'wpsm_apply', $e->getMessage(), array( 'status' => 500 ) );
+			return new WP_Error( 'relocate_apply', $e->getMessage(), array( 'status' => 500 ) );
 		} finally {
 			wp_delete_file( $path );
 		}
@@ -194,7 +194,7 @@ class WPSM_Remote {
 	public static function call( $endpoint, $body = '' ) {
 		$s = self::settings();
 		if ( ! $s['remote_url'] || ! $s['remote_key'] ) {
-			throw new RuntimeException( __( 'Add the other site\'s address and connection key first.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'Add the other site\'s address and connection key first.', 'relocate' ) );
 		}
 		$route = '/' . self::NAMESPACE . '/' . $endpoint;
 		$base  = untrailingslashit( $s['remote_url'] );
@@ -208,15 +208,15 @@ class WPSM_Remote {
 				array(
 					'timeout' => 'receive' === $endpoint ? 600 : 30,
 					'headers' => array(
-						'Content-Type'     => 'receive' === $endpoint ? 'application/zip' : ( 'settings' === $endpoint ? 'application/json' : 'text/plain' ),
-						'X-WPSM-Time'      => $time,
-						'X-WPSM-Signature' => hash_hmac( 'sha256', self::signing_string( $route, $time, $body ), $s['remote_key'] ),
+						'Content-Type'         => 'receive' === $endpoint ? 'application/zip' : ( 'settings' === $endpoint ? 'application/json' : 'text/plain' ),
+						'X-Relocate-Time'      => $time,
+						'X-Relocate-Signature' => hash_hmac( 'sha256', self::signing_string( $route, $time, $body ), $s['remote_key'] ),
 					),
 					'body'    => $body,
 				)
 			);
 			if ( is_wp_error( $response ) ) {
-				throw new RuntimeException( $response->get_error_message() );
+				throw new RuntimeException( esc_html( $response->get_error_message() ) );
 			}
 			$code = (int) wp_remote_retrieve_response_code( $response );
 			$data = json_decode( wp_remote_retrieve_body( $response ), true );
@@ -224,12 +224,12 @@ class WPSM_Remote {
 				return $data;
 			}
 			$last = is_array( $data ) && isset( $data['message'] ) ? $data['message'] : sprintf( 'HTTP %d', $code );
-			if ( 404 !== $code ) {
-				break; // Only retry the plain-permalink URL when the route was not found.
+			if ( 404 !== $code && is_array( $data ) ) {
+				break; // Retry the plain-permalink URL only when the route was not found or the reply was not JSON.
 			}
 		}
 		/* translators: %s: error */
-		throw new RuntimeException( sprintf( __( 'The other site said: %s', 'wp-site-mover' ), $last ) );
+		throw new RuntimeException( sprintf( esc_html__( 'The other site said: %s', 'relocate' ), esc_html( $last ) ) );
 	}
 
 	/**
@@ -248,6 +248,6 @@ class WPSM_Remote {
 	 * @return array Response.
 	 */
 	public static function push_settings() {
-		return self::call( 'settings', (string) wp_json_encode( WPSM_Settings::export() ) );
+		return self::call( 'settings', (string) wp_json_encode( Relocate_Settings::export() ) );
 	}
 }

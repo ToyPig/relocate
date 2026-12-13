@@ -2,7 +2,7 @@
 /**
  * WP-CLI commands.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Builds packages and applies change files from the command line.
  */
-class WPSM_CLI {
+class Relocate_CLI {
 
 	/**
 	 * Builds a full package (archive + installer.php).
@@ -24,15 +24,15 @@ class WPSM_CLI {
 	 * @param array $assoc_args Options.
 	 */
 	public function package( $args, $assoc_args ) {
-		$p = WPSM_Package::build();
-		WP_CLI::log( sprintf( 'Archive:     %s (%s)', WPSM_Storage::path( $p['archive'] ), size_format( $p['size'] ) ) );
-		WP_CLI::log( sprintf( 'Installer:   %s', WPSM_Storage::path( $p['installer'] ) ) );
+		$p = Relocate_Package::build();
+		WP_CLI::log( sprintf( 'Archive:     %s (%s)', Relocate_Storage::path( $p['archive'] ), size_format( $p['size'] ) ) );
+		WP_CLI::log( sprintf( 'Installer:   %s', Relocate_Storage::path( $p['installer'] ) ) );
 		WP_CLI::log( sprintf( 'Install key: %s', $p['key'] ) );
 		if ( ! empty( $assoc_args['dir'] ) ) {
 			$dir = rtrim( $assoc_args['dir'], '/' );
 			wp_mkdir_p( $dir );
-			copy( WPSM_Storage::path( $p['archive'] ), $dir . '/' . $p['archive'] );
-			copy( WPSM_Storage::path( $p['installer'] ), $dir . '/installer.php' );
+			copy( Relocate_Storage::path( $p['archive'] ), $dir . '/' . $p['archive'] );
+			copy( Relocate_Storage::path( $p['installer'] ), $dir . '/installer.php' );
 			WP_CLI::log( 'Copied to ' . $dir );
 		}
 		WP_CLI::success( 'Package built.' );
@@ -45,7 +45,7 @@ class WPSM_CLI {
 	 */
 	public function list_() {
 		$rows = array();
-		foreach ( WPSM_Package::all() as $p ) {
+		foreach ( Relocate_Package::all() as $p ) {
 			$rows[] = array(
 				'id'      => $p['id'],
 				'created' => $p['created'],
@@ -86,7 +86,7 @@ class WPSM_CLI {
 		$list   = function ( $key ) use ( $assoc_args ) {
 			return empty( $assoc_args[ $key ] ) ? array() : array_filter( array_map( 'trim', explode( ',', $assoc_args[ $key ] ) ) );
 		};
-		$bundle = WPSM_Changes::build(
+		$bundle = Relocate_Changes::build(
 			array(
 				'areas'     => $list( 'areas' ),
 				'posts'     => array_map( 'intval', $list( 'posts' ) ),
@@ -98,11 +98,11 @@ class WPSM_CLI {
 		WP_CLI::log( wp_json_encode( $bundle['summary'] ) );
 		if ( ! empty( $assoc_args['push'] ) ) {
 			try {
-				$report = WPSM_Remote::push( $bundle['path'] );
+				$report = Relocate_Remote::push( $bundle['path'] );
 			} finally {
 				wp_delete_file( $bundle['path'] );
 			}
-			WPSM_Changes::record_baseline( $bundle['areas'] );
+			Relocate_Changes::record_baseline( $bundle['areas'] );
 			foreach ( (array) ( $report['log'] ?? array() ) as $line ) {
 				WP_CLI::log( $line );
 			}
@@ -112,7 +112,7 @@ class WPSM_CLI {
 			WP_CLI::success( 'Pushed.' );
 			return;
 		}
-		WPSM_Changes::record_baseline( $bundle['areas'] );
+		Relocate_Changes::record_baseline( $bundle['areas'] );
 		WP_CLI::success( 'Change file: ' . $bundle['path'] );
 	}
 
@@ -127,7 +127,7 @@ class WPSM_CLI {
 	 * @param array $args Args.
 	 */
 	public function apply( $args ) {
-		$report = WPSM_Receiver::apply_file( $args[0] );
+		$report = Relocate_Receiver::apply_file( $args[0] );
 		foreach ( $report['log'] as $line ) {
 			WP_CLI::log( $line );
 		}

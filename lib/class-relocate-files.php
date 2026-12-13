@@ -4,15 +4,17 @@
  *
  * Also embedded in the standalone installer.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
-if ( ! class_exists( 'WPSM_Files' ) ) :
+defined( 'ABSPATH' ) || exit; // Stripped from the generated installer.
+
+if ( ! class_exists( 'Relocate_Files' ) ) :
 
 	/**
 	 * File helpers.
 	 */
-	class WPSM_Files {
+	class Relocate_Files {
 
 		/**
 		 * Directory and file names skipped anywhere in the tree.
@@ -77,6 +79,7 @@ if ( ! class_exists( 'WPSM_Files' ) ) :
 		 * @param string[]   $files  Relative paths.
 		 * @param string     $prefix Prefix inside the zip.
 		 * @return int Bytes added.
+		 * @throws RuntimeException On failure.
 		 */
 		public static function add_to_zip( ZipArchive $zip, $root, array $files, $prefix = '' ) {
 			$root  = rtrim( $root, '/\\' );
@@ -84,7 +87,7 @@ if ( ! class_exists( 'WPSM_Files' ) ) :
 			foreach ( $files as $rel ) {
 				$path = $root . '/' . $rel;
 				if ( ! $zip->addFile( $path, $prefix . $rel ) ) {
-					throw new RuntimeException( 'Cannot add ' . $rel . ' to the archive.' );
+					throw new RuntimeException( esc_html( 'Cannot add ' . $rel . ' to the archive.' ) );
 				}
 				$bytes += (int) @filesize( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			}
@@ -118,6 +121,7 @@ if ( ! class_exists( 'WPSM_Files' ) ) :
 		 * @param string        $dest Destination directory.
 		 * @param callable|null $map  function( string $entry ): ?string.
 		 * @return int Files written.
+		 * @throws RuntimeException On failure.
 		 */
 		public static function extract( ZipArchive $zip, $dest, $map = null ) {
 			$dest  = rtrim( $dest, '/\\' );
@@ -134,25 +138,25 @@ if ( ! class_exists( 'WPSM_Files' ) ) :
 				$path = $dest . '/' . $target;
 				$dir  = dirname( $path );
 				if ( ! is_dir( $dir ) && ! @mkdir( $dir, 0755, true ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
-					throw new RuntimeException( 'Cannot create folder ' . $dir );
+					throw new RuntimeException( esc_html( 'Cannot create folder ' . $dir ) );
 				}
 				$in = $zip->getStream( $entry );
 				if ( ! $in ) {
-					throw new RuntimeException( 'Cannot read ' . $entry . ' from the archive.' );
+					throw new RuntimeException( esc_html( 'Cannot read ' . $entry . ' from the archive.' ) );
 				}
 				// Write to a temp file then rename, so a running PHP file is never half-written.
-				$tmp = $path . '.wpsm-tmp';
+				$tmp = $path . '.relocate-tmp';
 				$out = @fopen( $tmp, 'wb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 				if ( ! $out ) {
 					fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-					throw new RuntimeException( 'Cannot write ' . $path . ' (check folder permissions).' );
+					throw new RuntimeException( esc_html( 'Cannot write ' . $path . ' (check folder permissions).' ) );
 				}
 				stream_copy_to_stream( $in, $out );
 				fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				if ( ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename
 					@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
-					throw new RuntimeException( 'Cannot replace ' . $path );
+					throw new RuntimeException( esc_html( 'Cannot replace ' . $path ) );
 				}
 				++$count;
 			}

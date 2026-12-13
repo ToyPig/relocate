@@ -2,7 +2,7 @@
 /**
  * Private storage folder for packages and bundles.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -10,12 +10,37 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Storage helpers.
  */
-class WPSM_Storage {
+class Relocate_Storage {
 
 	/**
-	 * Folder name inside wp-content.
+	 * Option holding the storage folder's random name.
 	 */
-	const FOLDER = 'wp-site-mover-data';
+	const FOLDER_OPTION = 'relocate_storage';
+
+	/**
+	 * Storage folder name inside the uploads folder, e.g. "relocate-3f9c...".
+	 * The random part keeps the address unguessable on servers that ignore .htaccess.
+	 *
+	 * @return string
+	 */
+	public static function folder() {
+		$name = get_option( self::FOLDER_OPTION );
+		if ( ! is_string( $name ) || ! preg_match( '/^relocate-[a-f0-9]{32}$/', $name ) ) {
+			$name = 'relocate-' . Relocate_Files::token( 16 );
+			update_option( self::FOLDER_OPTION, $name, false );
+		}
+		return $name;
+	}
+
+	/**
+	 * Absolute path of the storage folder, without creating it.
+	 *
+	 * @return string
+	 */
+	public static function dir_path() {
+		$uploads = wp_upload_dir( null, false );
+		return untrailingslashit( wp_normalize_path( $uploads['basedir'] ) ) . '/' . self::folder();
+	}
 
 	/**
 	 * Absolute path of the storage folder, created and locked down on demand.
@@ -23,7 +48,11 @@ class WPSM_Storage {
 	 * @return string
 	 */
 	public static function dir() {
-		$dir = trailingslashit( WP_CONTENT_DIR ) . self::FOLDER;
+		static $ready = null;
+		$dir          = self::dir_path();
+		if ( $ready === $dir ) {
+			return $dir;
+		}
 		if ( ! is_dir( $dir ) ) {
 			wp_mkdir_p( $dir );
 		}
@@ -37,7 +66,30 @@ class WPSM_Storage {
 				file_put_contents( $dir . '/' . $name, $content ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			}
 		}
+		$ready = $dir;
 		return $dir;
+	}
+
+	/**
+	 * A path relative to the WordPress folder, or '' when it is outside it.
+	 *
+	 * @param string $path Absolute path.
+	 * @return string
+	 */
+	public static function rel( $path ) {
+		$abs  = wp_normalize_path( untrailingslashit( ABSPATH ) );
+		$path = wp_normalize_path( $path );
+		return 0 === strpos( $path, $abs . '/' ) ? substr( $path, strlen( $abs ) + 1 ) : '';
+	}
+
+	/**
+	 * Whether a path, relative to wp-content, is inside any Relocate storage folder.
+	 *
+	 * @param string $rel Path relative to wp-content.
+	 * @return bool
+	 */
+	public static function is_storage( $rel ) {
+		return (bool) preg_match( '#(^|/)relocate-[a-f0-9]{32}(/|$)#', $rel );
 	}
 
 	/**
@@ -57,8 +109,9 @@ class WPSM_Storage {
 	 */
 	public static function excludes() {
 		$content = self::content_rel();
+		$store   = self::rel( self::dir_path() );
 		$list    = array(
-			$content . '/' . self::FOLDER,
+			'' !== $store ? $store : $content . '/uploads/' . self::folder(),
 			$content . '/cache',
 			$content . '/upgrade',
 			$content . '/upgrade-temp-backup',
@@ -66,13 +119,13 @@ class WPSM_Storage {
 			'local-xdebuginfo.php',
 			'error_log',
 		);
-		$list    = array_merge( $list, WPSM_Settings::excludes() );
+		$list    = array_merge( $list, Relocate_Settings::excludes() );
 		/**
 		 * Filters paths, relative to the WordPress folder, left out of packages.
 		 *
 		 * @param string[] $list Paths.
 		 */
-		return apply_filters( 'wpsm_excludes', $list );
+		return apply_filters( 'relocate_excludes', $list );
 	}
 
 	/**
@@ -111,7 +164,7 @@ class WPSM_Storage {
 	}
 
 	/**
-	 * wp-content relative to ABSPATH (normally "wp-content").
+	 * The wp-content folder relative to ABSPATH (normally "wp-content").
 	 *
 	 * @return string
 	 */
@@ -133,17 +186,16 @@ class WPSM_Storage {
 	}
 
 	/**
-	 * The mysqli connection WordPress uses, or a new one.
+	 * The mysqli connection WordPress already has open.
 	 *
 	 * @return mysqli
+	 * @throws RuntimeException When WordPress is not connected through mysqli.
 	 */
 	public static function mysqli() {
 		global $wpdb;
 		if ( isset( $wpdb->dbh ) && $wpdb->dbh instanceof mysqli ) {
 			return $wpdb->dbh;
 		}
-		$db = mysqli_init();
-		$db->real_connect( DB_HOST, DB_USER, DB_PASSWORD, DB_NAME );
-		return $db;
+		throw new RuntimeException( esc_html__( 'Relocate needs WordPress to be connected to a MySQL or MariaDB database.', 'relocate' ) );
 	}
 }

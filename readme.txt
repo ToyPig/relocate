@@ -1,10 +1,10 @@
-=== WP Site Mover ===
+=== Relocate ===
 Contributors: jordantrainor
 Tags: migration, duplicate, staging, deploy, backup
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Copy a whole WordPress site to a new host with a standalone installer, then push
 
 == Description ==
 
-WP Site Mover does two jobs.
+Relocate does two jobs.
 
 **Full copy.** Pack every file and the whole database into one archive plus a standalone `installer.php`. Upload both to the new host, open the installer, enter the install key and database details, and the site is rebuilt there. Addresses and folder paths are replaced everywhere, including inside serialized and JSON data, and a failed import leaves the database as it was.
 
@@ -22,13 +22,20 @@ Users, comments, form entries and content that only exists on the other site are
 
 **Settings.** List your own folders and files to ignore. Export the list as a file, import it on another site, or send it straight to the connected site.
 
-WP-CLI commands are included: `wp site-mover package`, `list`, `changes` and `apply`.
+WP-CLI commands are included: `wp relocate package`, `list`, `changes` and `apply`.
+
+= Connecting two sites =
+
+Relocate never contacts any outside service. When you connect a second site and press Test connection, Send settings or Push changes, it sends a signed request to the address you entered, and only to that address. A push carries the files, posts, menus and settings you picked. Receiving is off until you turn it on, and each site checks every request against the connection key you shared between them.
+
+Packages, change files and other working files are kept in a private, randomly named folder inside your uploads folder.
+
+Source code and development: [github.com/jordantrainor/relocate](https://github.com/jordantrainor/relocate)
 
 == Installation ==
 
-1. Download `wp-site-mover-x.y.z.zip` from the GitHub releases page.
-2. In WordPress, go to Plugins → Add New → Upload Plugin and upload the zip, then activate it.
-3. Open Tools → WP Site Mover.
+1. In WordPress, go to Plugins → Add New, search for Relocate, then install and activate it.
+2. Open Tools → Relocate.
 
 == Frequently Asked Questions ==
 
@@ -46,8 +53,14 @@ No. Packages contain the full database, including password hashes. Delete old pa
 
 == Changelog ==
 
+= 0.3.0 =
+* Changed: the plugin is now called Relocate (it was WP Site Mover). Settings and post matching carry over automatically; old packages do not, so build a new one.
+* Changed: the WP-CLI command is now `wp relocate`, and the REST route is `relocate/v1`. Update both connected sites together.
+* Changed: packages and change files are stored in a private, randomly named folder inside uploads.
+* Fix: error messages are escaped, uploads go through the WordPress upload handler, and the screen's styles and script load the WordPress way.
+
 = 0.2.0 =
-* Fix: buttons on the WP Site Mover screen did nothing in 0.1.0.
+* Fix: buttons on the Relocate screen did nothing in 0.1.0.
 * New: Settings tab to list your own folders and files to ignore.
 * New: export, import or send those settings to a connected site.
 * Changed: no default exclusions for other plugins' folders.

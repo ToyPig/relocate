@@ -2,7 +2,7 @@
 /**
  * Change bundles: changed files plus chosen posts, menus and settings.
  *
- * @package WPSiteMover
+ * @package Relocate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -10,10 +10,15 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Builds change bundles on the sending site.
  */
-class WPSM_Changes {
+class Relocate_Changes {
 
-	const BASELINE = 'wpsm_baseline';
+	const BASELINE = 'relocate_baseline';
 	const FORMAT   = 1;
+
+	/**
+	 * Post meta key that matches a post across sites.
+	 */
+	const UID_META = '_relocate_uid';
 
 	/**
 	 * Settings groups that can be sent.
@@ -22,11 +27,11 @@ class WPSM_Changes {
 	 */
 	public static function option_groups() {
 		return array(
-			'identity'   => __( 'Site title and tagline', 'wp-site-mover' ),
-			'reading'    => __( 'Homepage and posts page (Settings → Reading)', 'wp-site-mover' ),
-			'permalinks' => __( 'Permalink structure', 'wp-site-mover' ),
-			'customizer' => __( 'Customizer settings for the active theme (logo, footer details…)', 'wp-site-mover' ),
-			'site_icon'  => __( 'Site icon', 'wp-site-mover' ),
+			'identity'   => __( 'Site title and tagline', 'relocate' ),
+			'reading'    => __( 'Homepage and posts page (Settings → Reading)', 'relocate' ),
+			'permalinks' => __( 'Permalink structure', 'relocate' ),
+			'customizer' => __( 'Customizer settings for the active theme (logo, footer details…)', 'relocate' ),
+			'site_icon'  => __( 'Site icon', 'relocate' ),
 		);
 	}
 
@@ -40,20 +45,20 @@ class WPSM_Changes {
 		$active = array( get_stylesheet(), get_template() );
 		foreach ( wp_get_themes() as $slug => $theme ) {
 			/* translators: %s: theme name */
-			$areas[ 'themes/' . $slug ] = sprintf( __( 'Theme: %s', 'wp-site-mover' ), $theme->get( 'Name' ) ) . ( in_array( $slug, $active, true ) ? ' ' . __( '(active)', 'wp-site-mover' ) : '' );
+			$areas[ 'themes/' . $slug ] = sprintf( __( 'Theme: %s', 'relocate' ), $theme->get( 'Name' ) ) . ( in_array( $slug, $active, true ) ? ' ' . __( '(active)', 'relocate' ) : '' );
 		}
-		$self = basename( WPSM_DIR );
+		$self = basename( RELOCATE_DIR );
 		foreach ( glob( WP_CONTENT_DIR . '/plugins/*', GLOB_ONLYDIR ) as $dir ) {
 			$slug = basename( $dir );
 			if ( $slug === $self ) {
 				continue; // Never overwrite the receiver while it runs.
 			}
 			/* translators: %s: plugin folder */
-			$areas[ 'plugins/' . $slug ] = sprintf( __( 'Plugin: %s', 'wp-site-mover' ), $slug );
+			$areas[ 'plugins/' . $slug ] = sprintf( __( 'Plugin: %s', 'relocate' ), $slug );
 		}
-		$areas['uploads'] = __( 'Media library files (uploads)', 'wp-site-mover' );
+		$areas['uploads'] = __( 'Media library files (uploads)', 'relocate' );
 		if ( is_dir( WP_CONTENT_DIR . '/mu-plugins' ) ) {
-			$areas['mu-plugins'] = __( 'Must-use plugins', 'wp-site-mover' );
+			$areas['mu-plugins'] = __( 'Must-use plugins', 'relocate' );
 		}
 		return $areas;
 	}
@@ -66,15 +71,23 @@ class WPSM_Changes {
 	 */
 	public static function area_files( $area ) {
 		$area = trim( $area, '/' );
-		if ( ! WPSM_Files::safe_entry( $area ) || ! is_dir( WP_CONTENT_DIR . '/' . $area ) ) {
+		if ( ! Relocate_Files::safe_entry( $area ) || ! is_dir( WP_CONTENT_DIR . '/' . $area ) ) {
 			return array();
 		}
-		$excludes = WPSM_Storage::excludes_within( WPSM_Storage::content_rel() . '/' . $area );
-		return array_map(
+		$excludes = Relocate_Storage::excludes_within( Relocate_Storage::content_rel() . '/' . $area );
+		$files    = array_map(
 			function ( $f ) use ( $area ) {
 				return $area . '/' . $f;
 			},
-			WPSM_Files::walk( WP_CONTENT_DIR . '/' . $area, $excludes )
+			Relocate_Files::walk( WP_CONTENT_DIR . '/' . $area, $excludes )
+		);
+		return array_values(
+			array_filter(
+				$files,
+				function ( $f ) {
+					return ! Relocate_Storage::is_storage( $f );
+				}
+			)
 		);
 	}
 
@@ -186,12 +199,11 @@ class WPSM_Changes {
 	public static function recent_posts( $limit = 150 ) {
 		return get_posts(
 			array(
-				'post_type'        => self::post_types(),
-				'post_status'      => array( 'publish', 'draft', 'pending', 'private', 'future' ),
-				'posts_per_page'   => $limit,
-				'orderby'          => 'modified',
-				'order'            => 'DESC',
-				'suppress_filters' => true,
+				'post_type'      => self::post_types(),
+				'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'posts_per_page' => $limit,
+				'orderby'        => 'modified',
+				'order'          => 'DESC',
 			)
 		);
 	}
@@ -203,10 +215,10 @@ class WPSM_Changes {
 	 * @return string
 	 */
 	public static function uid( $post_id ) {
-		$uid = get_post_meta( $post_id, '_wpsm_uid', true );
+		$uid = get_post_meta( $post_id, self::UID_META, true );
 		if ( ! $uid ) {
 			$uid = wp_generate_uuid4();
-			update_post_meta( $post_id, '_wpsm_uid', $uid );
+			update_post_meta( $post_id, self::UID_META, $uid );
 		}
 		return $uid;
 	}
@@ -239,6 +251,8 @@ class WPSM_Changes {
 	 * Builds a bundle zip.
 	 *
 	 * @param array $opts {
+	 *     What to send.
+	 *
 	 *     @type string[] $areas     File areas.
 	 *     @type bool     $all_files Send all files in areas.
 	 *     @type int[]    $posts     Post ids.
@@ -246,9 +260,10 @@ class WPSM_Changes {
 	 *     @type string[] $options   Option groups.
 	 * }
 	 * @return array{path:string,summary:array,areas:string[]}
+	 * @throws RuntimeException On failure.
 	 */
 	public static function build( array $opts ) {
-		WPSM_Storage::long_job();
+		Relocate_Storage::long_job();
 		$opts = wp_parse_args(
 			$opts,
 			array(
@@ -326,7 +341,7 @@ class WPSM_Changes {
 
 		$bundle = array(
 			'format'         => self::FORMAT,
-			'plugin_version' => WPSM_VERSION,
+			'plugin_version' => RELOCATE_VERSION,
 			'created'        => gmdate( 'c' ),
 			'source_home'    => home_url(),
 			'source_abspath' => wp_normalize_path( untrailingslashit( ABSPATH ) ),
@@ -338,15 +353,15 @@ class WPSM_Changes {
 			'options'        => $options,
 		);
 
-		$path = WPSM_Storage::path( 'changes_' . gmdate( 'Ymd-His' ) . '_' . WPSM_Files::token( 4 ) . '.zip' );
+		$path = Relocate_Storage::path( 'changes_' . gmdate( 'Ymd-His' ) . '_' . Relocate_Files::token( 4 ) . '.zip' );
 		$zip  = new ZipArchive();
 		if ( true !== $zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
-			throw new RuntimeException( __( 'Could not create the bundle file.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'Could not create the bundle file.', 'relocate' ) );
 		}
 		$zip->addFromString( 'bundle.json', wp_json_encode( $bundle, JSON_UNESCAPED_SLASHES ) );
-		WPSM_Files::add_to_zip( $zip, WP_CONTENT_DIR, $all_files, 'files/' );
+		Relocate_Files::add_to_zip( $zip, WP_CONTENT_DIR, $all_files, 'files/' );
 		if ( ! $zip->close() ) {
-			throw new RuntimeException( __( 'Could not finish writing the bundle.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'Could not finish writing the bundle.', 'relocate' ) );
 		}
 
 		return array(
@@ -412,7 +427,7 @@ class WPSM_Changes {
 	 * @return array
 	 */
 	public static function export_post( WP_Post $post ) {
-		$skip_meta = array( '_edit_lock', '_edit_last', '_wpsm_uid', '_thumbnail_id', '_wp_old_slug', '_wp_old_date', '_encloseme', '_pingme', '_wp_trash_meta_status', '_wp_trash_meta_time' );
+		$skip_meta = array( '_edit_lock', '_edit_last', self::UID_META, '_thumbnail_id', '_wp_old_slug', '_wp_old_date', '_encloseme', '_pingme', '_wp_trash_meta_status', '_wp_trash_meta_time' );
 		$meta      = array();
 		foreach ( get_post_meta( $post->ID ) as $key => $values ) {
 			if ( in_array( $key, $skip_meta, true ) ) {
