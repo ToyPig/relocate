@@ -20,6 +20,8 @@ WP Site Mover does two jobs.
 
 Users, comments, form entries and content that only exists on the other site are never sent or overwritten.
 
+**Settings.** List your own folders and files to ignore. Export the list as a file, import it on another site, or send it straight to the connected site.
+
 WP-CLI commands are included: `wp site-mover package`, `list`, `changes` and `apply`.
 
 == Installation ==

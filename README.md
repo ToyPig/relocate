@@ -26,7 +26,7 @@ What the installer does:
 - swaps MySQL 8 collations for ones MariaDB hosts know,
 - writes `wp-config.php` with the new database details, fresh security keys, `WP_ENVIRONMENT_TYPE` (production by default) and `WP_DEBUG` off.
 
-Left out of packages: `.git`, `node_modules`, `wp-content/cache`, `wp-content/upgrade`, `debug.log` and WP Site Mover's own storage. Add more with the `wpsm_excludes` filter.
+Left out of packages: `.git`, `node_modules`, `wp-content/cache`, `wp-content/upgrade`, `debug.log` and WP Site Mover's own storage. Add your own under **Settings** (see below) or with the `wpsm_excludes` filter.
 
 ## 2. Send changes (after the first move)
 
@@ -43,6 +43,12 @@ Two ways to deliver:
 
 - **Push** (connected): on the receiving site, open **Receive changes**, tick **Allow pushes** and copy the connection key. Paste it, with that site's address, under **Connected site** here. Requests are signed with the key (HMAC-SHA256), must be under 5 minutes old and only work once. Turn receiving off when you are not using it.
 - **Change file**: press **Download change file**, then upload it on the other site under **Receive changes**.
+
+## 3. Settings
+
+**Tools → WP Site Mover → Settings** holds a list of folders and files to ignore, one per line, relative to the WordPress folder (for example `wp-content/uploads/big-videos`). A folder covers everything inside it. Ignored paths are left out of full packages and change files, and a site never writes or deletes anything on its own list when it receives changes.
+
+To use the same list on another site, **Export settings file** and import it there, or press **Send to …** to send it to the connected site. Connection addresses and keys are never included.
 
 ## WP-CLI
 
