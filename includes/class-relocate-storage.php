@@ -179,7 +179,7 @@ class Relocate_Storage {
 	 */
 	public static function long_job() {
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, Squiz.PHP.DiscouragedFunctions.Discouraged -- Packaging a whole site needs more than the default time limit.
 		}
 		ignore_user_abort( true );
 		wp_raise_memory_limit( 'admin' );
