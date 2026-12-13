@@ -26,6 +26,7 @@ require_once __DIR__ . '/includes/class-wpsm-changes.php';
 require_once __DIR__ . '/includes/class-wpsm-package.php';
 require_once __DIR__ . '/includes/class-wpsm-receiver.php';
 require_once __DIR__ . '/includes/class-wpsm-remote.php';
+require_once __DIR__ . '/includes/class-wpsm-admin.php';
 
 add_action(
 	'plugins_loaded',
@@ -33,6 +34,7 @@ add_action(
 		if ( is_multisite() ) {
 			return; // Multisite is not supported.
 		}
+		WPSM_Admin::init();
 		WPSM_Remote::init();
 	}
 );
