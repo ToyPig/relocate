@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Relocate
  * Description:       Duplicate a whole WordPress site into one archive plus a standalone installer, and push later changes (files, chosen pages, posts, menus and settings) from one site to another.
- * Version:           0.3.0
+ * Version:           0.3.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Jordan Trainor
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'RELOCATE_VERSION', '0.3.0' );
+define( 'RELOCATE_VERSION', '0.3.1' );
 define( 'RELOCATE_FILE', __FILE__ );
 define( 'RELOCATE_DIR', __DIR__ );
 
@@ -28,7 +28,6 @@ require_once __DIR__ . '/includes/class-relocate-changes.php';
 require_once __DIR__ . '/includes/class-relocate-receiver.php';
 require_once __DIR__ . '/includes/class-relocate-remote.php';
 require_once __DIR__ . '/includes/class-relocate-admin.php';
-require_once __DIR__ . '/includes/class-relocate-upgrade.php';
 
 add_action(
 	'plugins_loaded',
@@ -36,7 +35,6 @@ add_action(
 		if ( is_multisite() ) {
 			return; // Multisite is not supported.
 		}
-		Relocate_Upgrade::maybe_run();
 		Relocate_Admin::init();
 		Relocate_Remote::init();
 	}
