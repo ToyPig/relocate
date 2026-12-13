@@ -1,0 +1,5 @@
+# Keep development files out of `git archive` and GitHub's release zips.
+/.github        export-ignore
+/.gitattributes export-ignore
+/.gitignore     export-ignore
+/README.md      export-ignore
