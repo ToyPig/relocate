@@ -23,3 +23,4 @@ require_once __DIR__ . '/lib/class-wpsm-database.php';
 require_once __DIR__ . '/lib/class-wpsm-files.php';
 require_once __DIR__ . '/includes/class-wpsm-storage.php';
 require_once __DIR__ . '/includes/class-wpsm-changes.php';
+require_once __DIR__ . '/includes/class-wpsm-package.php';
