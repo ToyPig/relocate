@@ -22,8 +22,8 @@ require_once __DIR__ . '/lib/class-wpsm-search-replace.php';
 require_once __DIR__ . '/lib/class-wpsm-database.php';
 require_once __DIR__ . '/lib/class-wpsm-files.php';
 require_once __DIR__ . '/includes/class-wpsm-storage.php';
-require_once __DIR__ . '/includes/class-wpsm-changes.php';
 require_once __DIR__ . '/includes/class-wpsm-package.php';
+require_once __DIR__ . '/includes/class-wpsm-changes.php';
 require_once __DIR__ . '/includes/class-wpsm-receiver.php';
 require_once __DIR__ . '/includes/class-wpsm-remote.php';
 require_once __DIR__ . '/includes/class-wpsm-admin.php';
@@ -38,3 +38,8 @@ add_action(
 		WPSM_Remote::init();
 	}
 );
+
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once __DIR__ . '/includes/class-wpsm-cli.php';
+	WP_CLI::add_command( 'site-mover', 'WPSM_CLI' );
+}
