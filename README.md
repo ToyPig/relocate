@@ -6,6 +6,10 @@ A WordPress plugin that copies a whole site to another host and then keeps pushi
 
 Download `relocate-x.y.z.zip` from the [releases page](https://github.com/jordantrainor/relocate/releases), then upload it under **Plugins → Add New → Upload Plugin** and activate it.
 
+### Coming from WP Site Mover
+
+Relocate is the new name of WP Site Mover (0.2.0 and earlier). Install Relocate, then delete the old plugin. Your connection settings, ignore list and post matching carry over automatically. Old packages don't, so build a new one, and delete `wp-content/wp-site-mover-data` by hand. Update both connected sites at the same time, because 0.2.0 and 0.3.0 can't push to each other.
+
 ## 1. Full copy (first move)
 
 **Tools → Relocate → Full copy → Build package** packs every file and the whole database into one archive, and writes a standalone `installer.php`. Each package has an **install key** shown next to it.
