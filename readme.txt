@@ -30,7 +30,7 @@ Relocate never contacts any outside service. When you connect a second site and 
 
 Packages, change files and other working files are kept in a private, randomly named folder inside your uploads folder.
 
-Source code and development: [github.com/jordantrainor/relocate](https://github.com/jordantrainor/relocate)
+Source code and development: [github.com/ToyPig/relocate](https://github.com/ToyPig/relocate)
 
 == Installation ==
 
