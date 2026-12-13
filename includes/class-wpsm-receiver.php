@@ -1,0 +1,527 @@
+<?php
+/**
+ * Applies change bundles on the receiving site.
+ *
+ * Only what the bundle lists is touched. Users, comments and any content
+ * that exists only on this site are left alone.
+ *
+ * @package WPSiteMover
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Applies a bundle.
+ */
+class WPSM_Receiver {
+
+	/**
+	 * Source post id => local post id.
+	 *
+	 * @var array<int,int>
+	 */
+	private $map = array();
+
+	/**
+	 * Report lines.
+	 *
+	 * @var string[]
+	 */
+	private $log = array();
+
+	/**
+	 * Warnings.
+	 *
+	 * @var string[]
+	 */
+	private $warnings = array();
+
+	/**
+	 * URL/path replacer.
+	 *
+	 * @var WPSM_Search_Replace
+	 */
+	private $replacer;
+
+	/**
+	 * Applies a bundle file.
+	 *
+	 * @param string $path Bundle zip.
+	 * @return array{log:string[],warnings:string[]}
+	 */
+	public static function apply_file( $path ) {
+		$receiver = new self();
+		return $receiver->apply( $path );
+	}
+
+	/**
+	 * Applies a bundle file.
+	 *
+	 * @param string $path Bundle zip.
+	 * @return array{log:string[],warnings:string[]}
+	 * @throws RuntimeException On a bad bundle.
+	 */
+	public function apply( $path ) {
+		WPSM_Storage::long_job();
+
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( $path ) ) {
+			throw new RuntimeException( __( 'The bundle could not be opened.', 'wp-site-mover' ) );
+		}
+		$bundle = json_decode( (string) $zip->getFromName( 'bundle.json' ), true );
+		if ( ! is_array( $bundle ) || ! isset( $bundle['format'] ) ) {
+			$zip->close();
+			throw new RuntimeException( __( 'This is not a WP Site Mover change bundle.', 'wp-site-mover' ) );
+		}
+		if ( (int) $bundle['format'] > WPSM_Changes::FORMAT ) {
+			$zip->close();
+			throw new RuntimeException( __( 'The bundle was made by a newer WP Site Mover. Update the plugin on this site first.', 'wp-site-mover' ) );
+		}
+
+		$this->replacer = new WPSM_Search_Replace(
+			WPSM_Search_Replace::build_pairs( $bundle['source_home'], home_url(), $bundle['source_abspath'], wp_normalize_path( untrailingslashit( ABSPATH ) ) )
+		);
+
+		// Content is trusted (signed or uploaded by an admin): keep it as sent.
+		kses_remove_filters();
+		if ( ! get_current_user_id() ) {
+			$admins = get_users(
+				array(
+					'role'   => 'administrator',
+					'number' => 1,
+					'fields' => 'ID',
+				)
+			);
+			if ( $admins ) {
+				wp_set_current_user( (int) $admins[0] );
+			}
+		}
+
+		$this->apply_files( $zip, $bundle );
+		$zip->close();
+
+		$this->apply_posts( isset( $bundle['posts'] ) ? $bundle['posts'] : array() );
+		$this->apply_menus( isset( $bundle['menus'] ) ? $bundle['menus'] : array() );
+		$this->apply_options( isset( $bundle['options'] ) ? $bundle['options'] : array(), $bundle );
+
+		flush_rewrite_rules( false );
+		wp_cache_flush();
+
+		/* translators: %s: source site address */
+		array_unshift( $this->log, sprintf( __( 'Changes from %s applied.', 'wp-site-mover' ), $bundle['source_home'] ) );
+		return array(
+			'log'      => $this->log,
+			'warnings' => $this->warnings,
+		);
+	}
+
+	/**
+	 * Writes and deletes files.
+	 *
+	 * @param ZipArchive $zip    Bundle.
+	 * @param array      $bundle Bundle data.
+	 */
+	private function apply_files( ZipArchive $zip, array $bundle ) {
+		$self    = 'plugins/' . basename( WPSM_DIR ) . '/';
+		$allowed = array_flip( isset( $bundle['files'] ) ? $bundle['files'] : array() );
+		$count   = WPSM_Files::extract(
+			$zip,
+			WP_CONTENT_DIR,
+			function ( $entry ) use ( $self, $allowed ) {
+				if ( 0 !== strpos( $entry, 'files/' ) ) {
+					return null;
+				}
+				$rel = substr( $entry, 6 );
+				if ( ! isset( $allowed[ $rel ] ) || 0 === strpos( $rel, $self ) || 0 === strpos( $rel, WPSM_Storage::FOLDER ) ) {
+					return null;
+				}
+				return $rel;
+			}
+		);
+
+		$deleted = 0;
+		foreach ( isset( $bundle['deleted'] ) ? $bundle['deleted'] : array() as $rel ) {
+			if ( ! WPSM_Files::safe_entry( $rel ) || 0 === strpos( $rel, $self ) || ! preg_match( '#^(themes|plugins|uploads|mu-plugins)/#', $rel ) ) {
+				continue;
+			}
+			$path = WP_CONTENT_DIR . '/' . $rel;
+			if ( is_file( $path ) ) {
+				wp_delete_file( $path );
+				++$deleted;
+			}
+		}
+
+		if ( $count || $deleted ) {
+			/* translators: 1: files written, 2: files deleted */
+			$this->log[] = sprintf( __( 'Files: %1$d written, %2$d deleted.', 'wp-site-mover' ), $count, $deleted );
+		}
+	}
+
+	/**
+	 * Finds the local post for a reference.
+	 *
+	 * @param array|null $ref Reference from WPSM_Changes::ref().
+	 * @return int
+	 */
+	private function resolve( $ref ) {
+		if ( ! is_array( $ref ) ) {
+			return 0;
+		}
+		if ( ! empty( $ref['id'] ) && isset( $this->map[ (int) $ref['id'] ] ) ) {
+			return $this->map[ (int) $ref['id'] ];
+		}
+		$found = $this->find_post( $ref['uid'] ?? '', $ref['type'] ?? '', $ref['slug'] ?? '', $ref['path'] ?? '', $ref['file'] ?? '' );
+		if ( $found && ! empty( $ref['id'] ) ) {
+			$this->map[ (int) $ref['id'] ] = $found;
+		}
+		return $found;
+	}
+
+	/**
+	 * Looks a post up by uid, attachment file or slug.
+	 *
+	 * @param string $uid  Shared uid.
+	 * @param string $type Post type.
+	 * @param string $slug Slug.
+	 * @param string $path Hierarchical path.
+	 * @param string $file Attached file.
+	 * @return int
+	 */
+	private function find_post( $uid, $type, $slug, $path = '', $file = '' ) {
+		global $wpdb;
+		if ( $uid ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = '_sm_uid' AND pm.meta_value = %s AND p.post_type <> 'revision' LIMIT 1", $uid ) );
+			if ( $id ) {
+				return $id;
+			}
+		}
+		if ( 'attachment' === $type && $file ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", $file ) );
+			if ( $id ) {
+				return $id;
+			}
+		}
+		if ( $type && $path && is_post_type_hierarchical( $type ) ) {
+			$post = get_page_by_path( $path, OBJECT, $type );
+			if ( $post ) {
+				return (int) $post->ID;
+			}
+		}
+		if ( $type && $slug && 'attachment' !== $type ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_name = %s AND post_status NOT IN ('trash','auto-draft','inherit') ORDER BY ID LIMIT 1", $type, $slug ) );
+			if ( $id ) {
+				return $id;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * Creates or updates posts, then links parents, images and block references.
+	 *
+	 * @param array $posts Post payloads.
+	 */
+	private function apply_posts( array $posts ) {
+		if ( ! $posts ) {
+			return;
+		}
+		// Attachments first so content can point at them.
+		usort(
+			$posts,
+			function ( $a, $b ) {
+				return ( 'attachment' === $b['type'] ) <=> ( 'attachment' === $a['type'] );
+			}
+		);
+
+		$created = 0;
+		$updated = 0;
+		foreach ( $posts as $p ) {
+			$existing = $this->find_post( $p['uid'], $p['type'], $p['slug'], '', isset( $p['meta']['_wp_attached_file'][0] ) ? $p['meta']['_wp_attached_file'][0] : '' );
+			$id       = $this->save_post( $p, $existing );
+			if ( ! $id ) {
+				continue;
+			}
+			$this->map[ (int) $p['source_id'] ] = $id;
+			$existing ? ++$updated : ++$created;
+		}
+
+		foreach ( $posts as $p ) {
+			$id = isset( $this->map[ (int) $p['source_id'] ] ) ? $this->map[ (int) $p['source_id'] ] : 0;
+			if ( ! $id ) {
+				continue;
+			}
+			$update = array();
+			$parent = $p['parent'] ? $this->resolve( $p['parent'] ) : 0;
+			if ( (int) get_post_field( 'post_parent', $id ) !== $parent ) {
+				$update['post_parent'] = $parent;
+			}
+			$content = $this->remap_ids( (string) get_post_field( 'post_content', $id, 'raw' ) );
+			if ( get_post_field( 'post_content', $id, 'raw' ) !== $content ) {
+				$update['post_content'] = $content;
+			}
+			if ( $update ) {
+				$update['ID'] = $id;
+				wp_update_post( wp_slash( $update ) );
+			}
+			if ( 'attachment' !== $p['type'] ) {
+				$thumb = $p['thumbnail'] ? $this->resolve( $p['thumbnail'] ) : 0;
+				if ( $thumb ) {
+					set_post_thumbnail( $id, $thumb );
+				} else {
+					delete_post_thumbnail( $id );
+				}
+			}
+		}
+
+		/* translators: 1: created count, 2: updated count */
+		$this->log[] = sprintf( __( 'Content: %1$d created, %2$d updated.', 'wp-site-mover' ), $created, $updated );
+	}
+
+	/**
+	 * Saves one post.
+	 *
+	 * @param array $p        Payload.
+	 * @param int   $existing Local id or 0.
+	 * @return int Local id.
+	 */
+	private function save_post( array $p, $existing ) {
+		$author = $p['author'] ? get_user_by( 'login', $p['author'] ) : false;
+		$data   = array(
+			'post_type'      => $p['type'],
+			'post_name'      => $p['slug'],
+			'post_status'    => $p['status'],
+			'post_title'     => $this->replacer->replace( $p['title'] ),
+			'post_content'   => $this->replacer->replace( $p['content'] ),
+			'post_excerpt'   => $this->replacer->replace( $p['excerpt'] ),
+			'post_date'      => $p['date'],
+			'post_date_gmt'  => $p['date_gmt'],
+			'menu_order'     => (int) $p['menu_order'],
+			'comment_status' => $p['comment_status'],
+			'ping_status'    => $p['ping_status'],
+			'post_password'  => $p['password'],
+			'post_mime_type' => $p['mime_type'],
+			'post_author'    => $author ? $author->ID : get_current_user_id(),
+		);
+		if ( $existing ) {
+			$data['ID'] = $existing;
+			unset( $data['post_author'] ); // Keep the local author.
+		}
+		if ( 'attachment' === $p['type'] && ! empty( $p['meta']['_wp_attached_file'][0] ) ) {
+			$uploads      = wp_get_upload_dir();
+			$data['guid'] = trailingslashit( $uploads['baseurl'] ) . $p['meta']['_wp_attached_file'][0];
+		}
+
+		$id = $existing ? wp_update_post( wp_slash( $data ), true ) : wp_insert_post( wp_slash( $data ), true );
+		if ( is_wp_error( $id ) ) {
+			/* translators: 1: title, 2: error */
+			$this->warnings[] = sprintf( __( 'Could not save "%1$s": %2$s', 'wp-site-mover' ), $p['title'], $id->get_error_message() );
+			return 0;
+		}
+
+		update_post_meta( $id, '_sm_uid', $p['uid'] );
+
+		foreach ( $p['meta'] as $key => $values ) {
+			delete_post_meta( $id, $key );
+			foreach ( (array) $values as $value ) {
+				add_post_meta( $id, $key, wp_slash( $this->replacer->replace( $value ) ) );
+			}
+		}
+
+		foreach ( $p['terms'] as $tax => $terms ) {
+			if ( ! taxonomy_exists( $tax ) ) {
+				continue;
+			}
+			$ids = array();
+			foreach ( $terms as $t ) {
+				$term = get_term_by( 'slug', $t['slug'], $tax );
+				if ( ! $term ) {
+					$args = array( 'slug' => $t['slug'] );
+					if ( $t['parent'] ) {
+						$parent = get_term_by( 'slug', $t['parent'], $tax );
+						if ( $parent ) {
+							$args['parent'] = $parent->term_id;
+						}
+					}
+					$new = wp_insert_term( $t['name'], $tax, $args );
+					if ( is_wp_error( $new ) ) {
+						continue;
+					}
+					$ids[] = (int) $new['term_id'];
+				} else {
+					$ids[] = (int) $term->term_id;
+				}
+			}
+			wp_set_object_terms( $id, $ids, $tax );
+		}
+
+		return (int) $id;
+	}
+
+	/**
+	 * Rewrites post ids inside content to the local ids.
+	 *
+	 * @param string $content Content.
+	 * @return string
+	 */
+	private function remap_ids( $content ) {
+		$map = $this->map;
+		if ( ! $map ) {
+			return $content;
+		}
+		$content = preg_replace_callback(
+			'/wp-image-(\d+)/',
+			function ( $m ) use ( $map ) {
+				return isset( $map[ (int) $m[1] ] ) ? 'wp-image-' . $map[ (int) $m[1] ] : $m[0];
+			},
+			$content
+		);
+		// Only inside block comments: <!-- wp:name {...} -->.
+		return preg_replace_callback(
+			'/<!--\s+wp:[a-z0-9\/-]+\s+\{.*?\}\s+\/?-->/s',
+			function ( $block ) use ( $map ) {
+				return preg_replace_callback(
+					'/"(id|ref|mediaId)":(\d+)/',
+					function ( $m ) use ( $map ) {
+						return isset( $map[ (int) $m[2] ] ) ? '"' . $m[1] . '":' . $map[ (int) $m[2] ] : $m[0];
+					},
+					$block[0]
+				);
+			},
+			$content
+		);
+	}
+
+	/**
+	 * Rebuilds menus and assigns their locations.
+	 *
+	 * @param array $menus Menu payloads.
+	 */
+	private function apply_menus( array $menus ) {
+		foreach ( $menus as $m ) {
+			$menu = wp_get_nav_menu_object( $m['slug'] );
+			if ( ! $menu ) {
+				$menu_id = wp_create_nav_menu( $m['name'] );
+				if ( is_wp_error( $menu_id ) ) {
+					$menu = wp_get_nav_menu_object( $m['name'] );
+					if ( ! $menu ) {
+						$this->warnings[] = $menu_id->get_error_message();
+						continue;
+					}
+					$menu_id = $menu->term_id;
+				}
+			} else {
+				$menu_id = $menu->term_id;
+				wp_update_nav_menu_object( $menu_id, array( 'menu-name' => $m['name'] ) );
+			}
+
+			foreach ( (array) wp_get_nav_menu_items( $menu_id, array( 'post_status' => 'any' ) ) as $old ) {
+				wp_delete_post( $old->ID, true );
+			}
+
+			$item_map = array();
+			$skipped  = 0;
+			foreach ( $m['items'] as $item ) {
+				$args = array(
+					'menu-item-title'       => $item['title'],
+					'menu-item-type'        => $item['type'],
+					'menu-item-object'      => $item['object'],
+					'menu-item-position'    => $item['position'],
+					'menu-item-target'      => $item['target'],
+					'menu-item-attr-title'  => $item['attr_title'],
+					'menu-item-description' => $item['description'],
+					'menu-item-classes'     => $item['classes'],
+					'menu-item-xfn'         => $item['xfn'],
+					'menu-item-status'      => 'publish',
+				);
+				if ( 'post_type' === $item['type'] ) {
+					$object_id = $this->resolve( $item['ref'] );
+					if ( ! $object_id ) {
+						++$skipped;
+						continue;
+					}
+					$args['menu-item-object-id'] = $object_id;
+				} elseif ( 'taxonomy' === $item['type'] ) {
+					$term = $item['term'] ? get_term_by( 'slug', $item['term'], $item['object'] ) : false;
+					if ( ! $term ) {
+						++$skipped;
+						continue;
+					}
+					$args['menu-item-object-id'] = $term->term_id;
+				} else {
+					$args['menu-item-url'] = $this->replacer->replace( $item['url'] );
+				}
+				$new_id = wp_update_nav_menu_item( $menu_id, 0, wp_slash( $args ) );
+				if ( ! is_wp_error( $new_id ) ) {
+					$item_map[ $item['source_id'] ] = $new_id;
+				}
+			}
+			foreach ( $m['items'] as $item ) {
+				if ( $item['parent'] && isset( $item_map[ $item['source_id'] ], $item_map[ $item['parent'] ] ) ) {
+					update_post_meta( $item_map[ $item['source_id'] ], '_menu_item_menu_item_parent', (string) $item_map[ $item['parent'] ] );
+				}
+			}
+
+			if ( $m['locations'] ) {
+				$locations = (array) get_theme_mod( 'nav_menu_locations', array() );
+				foreach ( $m['locations'] as $location ) {
+					$locations[ $location ] = $menu_id;
+				}
+				set_theme_mod( 'nav_menu_locations', $locations );
+			}
+
+			/* translators: 1: menu name, 2: item count */
+			$this->log[] = sprintf( __( 'Menu "%1$s": %2$d items.', 'wp-site-mover' ), $m['name'], count( $item_map ) );
+			if ( $skipped ) {
+				/* translators: 1: count, 2: menu name */
+				$this->warnings[] = sprintf( __( '%1$d items in menu "%2$s" point at pages this site does not have yet; send those pages too.', 'wp-site-mover' ), $skipped, $m['name'] );
+			}
+		}
+	}
+
+	/**
+	 * Applies settings groups.
+	 *
+	 * @param array $groups Groups.
+	 * @param array $bundle Bundle.
+	 */
+	private function apply_options( array $groups, array $bundle ) {
+		foreach ( $groups as $group => $data ) {
+			$values = isset( $data['values'] ) ? (array) $data['values'] : array();
+			$refs   = isset( $data['refs'] ) ? (array) $data['refs'] : array();
+
+			if ( 'customizer' === $group ) {
+				if ( get_stylesheet() !== $bundle['stylesheet'] ) {
+					/* translators: %s: theme folder */
+					$this->warnings[] = sprintf( __( 'Customizer settings skipped: this site is not using the %s theme.', 'wp-site-mover' ), $bundle['stylesheet'] );
+					continue;
+				}
+				foreach ( $values as $key => $value ) {
+					set_theme_mod( $key, $this->replacer->replace( $value ) );
+				}
+				if ( array_key_exists( 'custom_logo', $refs ) ) {
+					$logo = $this->resolve( $refs['custom_logo'] );
+					$logo ? set_theme_mod( 'custom_logo', $logo ) : remove_theme_mod( 'custom_logo' );
+				}
+			} else {
+				foreach ( $values as $key => $value ) {
+					update_option( $key, $this->replacer->replace( $value ) );
+				}
+				foreach ( $refs as $key => $ref ) {
+					$local = $ref ? $this->resolve( $ref ) : 0;
+					if ( $ref && ! $local ) {
+						/* translators: 1: setting, 2: page slug */
+						$this->warnings[] = sprintf( __( '%1$s not changed: this site has no "%2$s" yet; send that page too.', 'wp-site-mover' ), $key, $ref['slug'] );
+						continue;
+					}
+					update_option( $key, $local );
+				}
+			}
+			$labels = WPSM_Changes::option_groups();
+			/* translators: %s: settings group */
+			$this->log[] = sprintf( __( 'Settings: %s.', 'wp-site-mover' ), isset( $labels[ $group ] ) ? $labels[ $group ] : $group );
+		}
+	}
+}
