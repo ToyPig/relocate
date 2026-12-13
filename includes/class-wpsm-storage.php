@@ -66,12 +66,48 @@ class WPSM_Storage {
 			'local-xdebuginfo.php',
 			'error_log',
 		);
+		$list    = array_merge( $list, WPSM_Settings::excludes() );
 		/**
 		 * Filters paths, relative to the WordPress folder, left out of packages.
 		 *
 		 * @param string[] $list Paths.
 		 */
 		return apply_filters( 'wpsm_excludes', $list );
+	}
+
+	/**
+	 * Whether a path, relative to the WordPress folder, is excluded or inside an excluded folder.
+	 *
+	 * @param string $rel Path relative to ABSPATH.
+	 * @return bool
+	 */
+	public static function is_excluded( $rel ) {
+		$rel = trim( str_replace( '\\', '/', $rel ), '/' );
+		foreach ( self::excludes() as $ex ) {
+			$ex = trim( str_replace( '\\', '/', $ex ), '/' );
+			if ( '' !== $ex && ( $rel === $ex || 0 === strpos( $rel, $ex . '/' ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Excluded paths inside a folder, relative to that folder.
+	 *
+	 * @param string $folder Folder relative to ABSPATH, e.g. "wp-content/uploads".
+	 * @return string[]
+	 */
+	public static function excludes_within( $folder ) {
+		$prefix = trim( $folder, '/' ) . '/';
+		$out    = array();
+		foreach ( self::excludes() as $ex ) {
+			$ex = trim( str_replace( '\\', '/', $ex ), '/' );
+			if ( 0 === strpos( $ex, $prefix ) && strlen( $ex ) > strlen( $prefix ) ) {
+				$out[] = substr( $ex, strlen( $prefix ) );
+			}
+		}
+		return $out;
 	}
 
 	/**

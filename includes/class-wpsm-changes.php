@@ -69,7 +69,7 @@ class WPSM_Changes {
 		if ( ! WPSM_Files::safe_entry( $area ) || ! is_dir( WP_CONTENT_DIR . '/' . $area ) ) {
 			return array();
 		}
-		$excludes = array();
+		$excludes = WPSM_Storage::excludes_within( WPSM_Storage::content_rel() . '/' . $area );
 		return array_map(
 			function ( $f ) use ( $area ) {
 				return $area . '/' . $f;
@@ -152,7 +152,8 @@ class WPSM_Changes {
 		}
 		$deleted = array();
 		foreach ( array_keys( $base ) as $rel ) {
-			if ( isset( $now[ $rel ] ) ) {
+			// Files that still exist but are now ignored are not deletions.
+			if ( isset( $now[ $rel ] ) || file_exists( WP_CONTENT_DIR . '/' . $rel ) ) {
 				continue;
 			}
 			foreach ( $areas as $area ) {

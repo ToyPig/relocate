@@ -132,7 +132,7 @@ class WPSM_Receiver {
 					return null;
 				}
 				$rel = substr( $entry, 6 );
-				if ( ! isset( $allowed[ $rel ] ) || 0 === strpos( $rel, $self ) || 0 === strpos( $rel, WPSM_Storage::FOLDER ) ) {
+				if ( ! isset( $allowed[ $rel ] ) || 0 === strpos( $rel, $self ) || 0 === strpos( $rel, WPSM_Storage::FOLDER ) || WPSM_Storage::is_excluded( WPSM_Storage::content_rel() . '/' . $rel ) ) {
 					return null;
 				}
 				return $rel;
@@ -141,7 +141,7 @@ class WPSM_Receiver {
 
 		$deleted = 0;
 		foreach ( isset( $bundle['deleted'] ) ? $bundle['deleted'] : array() as $rel ) {
-			if ( ! WPSM_Files::safe_entry( $rel ) || 0 === strpos( $rel, $self ) || ! preg_match( '#^(themes|plugins|uploads|mu-plugins)/#', $rel ) ) {
+			if ( ! WPSM_Files::safe_entry( $rel ) || 0 === strpos( $rel, $self ) || ! preg_match( '#^(themes|plugins|uploads|mu-plugins)/#', $rel ) || WPSM_Storage::is_excluded( WPSM_Storage::content_rel() . '/' . $rel ) ) {
 				continue;
 			}
 			$path = WP_CONTENT_DIR . '/' . $rel;

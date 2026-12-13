@@ -20,7 +20,7 @@ class WPSM_Admin {
 	 */
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
-		foreach ( array( 'build_package', 'delete_package', 'download', 'send_changes', 'receive_upload', 'save_receive', 'save_remote', 'test_remote' ) as $action ) {
+		foreach ( array( 'build_package', 'delete_package', 'download', 'send_changes', 'receive_upload', 'save_receive', 'save_remote', 'test_remote', 'save_settings' ) as $action ) {
 			add_action( 'admin_post_wpsm_' . $action, array( __CLASS__, 'handle_' . $action ) );
 		}
 		add_filter( 'plugin_action_links_' . plugin_basename( WPSM_FILE ), array( __CLASS__, 'action_links' ) );
@@ -236,6 +236,17 @@ class WPSM_Admin {
 	}
 
 	/**
+	 * Save the folders to ignore.
+	 */
+	public static function handle_save_settings() {
+		self::guard( 'save_settings' );
+		$raw = isset( $_POST['excludes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['excludes'] ) ) : '';
+		$s   = WPSM_Settings::save( array( 'excludes' => $raw ) );
+		/* translators: %d: number of paths */
+		self::back( 'settings', 'success', sprintf( _n( 'Saved. %d path is ignored.', 'Saved. %d paths are ignored.', count( $s['excludes'] ), 'wp-site-mover' ), count( $s['excludes'] ) ) );
+	}
+
+	/**
 	 * Pings the connected site and reports.
 	 */
 	private static function test_and_back() {
@@ -257,9 +268,10 @@ class WPSM_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$tab  = isset( $_GET['tab'] ) ? sanitize_key( $_GET['tab'] ) : 'package';
 		$tabs = array(
-			'package' => __( 'Full copy', 'wp-site-mover' ),
-			'changes' => __( 'Send changes', 'wp-site-mover' ),
-			'receive' => __( 'Receive changes', 'wp-site-mover' ),
+			'package'  => __( 'Full copy', 'wp-site-mover' ),
+			'changes'  => __( 'Send changes', 'wp-site-mover' ),
+			'receive'  => __( 'Receive changes', 'wp-site-mover' ),
+			'settings' => __( 'Settings', 'wp-site-mover' ),
 		);
 		$tab  = isset( $tabs[ $tab ] ) ? $tab : 'package';
 
@@ -473,5 +485,23 @@ class WPSM_Admin {
 			echo '<p><label><input type="checkbox" name="regenerate" value="1"> ' . esc_html__( 'Make a new key (the old one stops working)', 'wp-site-mover' ) . '</label></p>';
 		}
 		echo '<button class="button">' . esc_html__( 'Save', 'wp-site-mover' ) . '</button></form></div>';
+	}
+
+	/**
+	 * Settings tab.
+	 */
+	private static function render_settings() {
+		$s = WPSM_Settings::get();
+		echo '<div class="card"><h2>' . esc_html__( 'Folders and files to ignore', 'wp-site-mover' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Anything listed here is left out of full packages and change files, and is never written or deleted when this site receives changes.', 'wp-site-mover' ) . '</p>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		wp_nonce_field( 'wpsm_save_settings' );
+		echo '<input type="hidden" name="action" value="wpsm_save_settings">';
+		echo '<p><label for="wpsm-excludes" class="screen-reader-text">' . esc_html__( 'Paths to ignore', 'wp-site-mover' ) . '</label>';
+		echo '<textarea id="wpsm-excludes" name="excludes" rows="8" class="large-text code" placeholder="wp-content/uploads/big-videos&#10;wp-content/backups">' . esc_textarea( implode( "\n", $s['excludes'] ) ) . '</textarea></p>';
+		/* translators: %s: example path */
+		echo '<p class="description">' . esc_html( sprintf( __( 'One path per line, relative to the WordPress folder, for example %s. A folder covers everything inside it. Lines starting with # are ignored.', 'wp-site-mover' ), WPSM_Storage::content_rel() . '/uploads/big-videos' ) ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Always left out:', 'wp-site-mover' ) . ' <code>' . implode( '</code>, <code>', array_map( 'esc_html', array_diff( WPSM_Storage::excludes(), $s['excludes'] ) ) ) . '</code>, ' . esc_html__( 'and version control and node_modules folders.', 'wp-site-mover' ) . '</p>';
+		echo '<p><button class="button button-primary">' . esc_html__( 'Save', 'wp-site-mover' ) . '</button></p></form></div>';
 	}
 }
