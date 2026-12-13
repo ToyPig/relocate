@@ -19,3 +19,4 @@ define( 'WPSM_FILE', __FILE__ );
 define( 'WPSM_DIR', __DIR__ );
 
 require_once __DIR__ . '/lib/class-wpsm-search-replace.php';
+require_once __DIR__ . '/lib/class-wpsm-database.php';
