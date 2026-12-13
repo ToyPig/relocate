@@ -4,7 +4,7 @@ A WordPress plugin that copies a whole site to another host and then keeps pushi
 
 ## Install
 
-Download `relocate-x.y.z.zip` from the [releases page](https://github.com/jordantrainor/relocate/releases), then upload it under **Plugins → Add New → Upload Plugin** and activate it.
+Download `relocate-x.y.z.zip` from the [releases page](https://github.com/ToyPig/relocate/releases), then upload it under **Plugins → Add New → Upload Plugin** and activate it.
 
 ## 1. Full copy (first move)
 
