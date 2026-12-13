@@ -17,3 +17,5 @@ defined( 'ABSPATH' ) || exit;
 define( 'WPSM_VERSION', '0.1.0' );
 define( 'WPSM_FILE', __FILE__ );
 define( 'WPSM_DIR', __DIR__ );
+
+require_once __DIR__ . '/lib/class-wpsm-search-replace.php';
