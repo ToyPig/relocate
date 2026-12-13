@@ -4,7 +4,7 @@ Tags: migration, duplicate, staging, deploy, backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,6 +45,12 @@ Everything runs in one request, so very large sites may hit the host's time limi
 No. Packages contain the full database, including password hashes. Delete old packages, and always delete the installer files after a move.
 
 == Changelog ==
+
+= 0.2.0 =
+* Fix: buttons on the WP Site Mover screen did nothing in 0.1.0.
+* New: Settings tab to list your own folders and files to ignore.
+* New: export, import or send those settings to a connected site.
+* Changed: no default exclusions for other plugins' folders.
 
 = 0.1.0 =
 * First release: full-site packages with a standalone installer, and change files or signed pushes between connected sites.
