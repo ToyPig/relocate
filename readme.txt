@@ -4,7 +4,7 @@ Tags: migration, duplicate, staging, deploy, backup
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -53,9 +53,11 @@ No. Packages contain the full database, including password hashes. Delete old pa
 
 == Changelog ==
 
+= 0.3.1 =
+* Removed: leftover code for carrying over settings from an older plugin name.
+
 = 0.3.0 =
-* Changed: the plugin is now called Relocate (it was WP Site Mover). Settings and post matching carry over automatically; old packages do not, so build a new one.
-* Changed: the WP-CLI command is now `wp relocate`, and the REST route is `relocate/v1`. Update both connected sites together.
+* Changed: WP-CLI command `wp relocate` and REST route `relocate/v1`. Update both connected sites together.
 * Changed: packages and change files are stored in a private, randomly named folder inside uploads.
 * Fix: error messages are escaped, uploads go through the WordPress upload handler, and the screen's styles and script load the WordPress way.
 
