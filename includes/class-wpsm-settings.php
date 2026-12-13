@@ -20,8 +20,8 @@ class WPSM_Settings {
 	 * @return array{excludes:string[]}
 	 */
 	public static function get() {
-		$s = get_option( self::OPTION, array() );
-		$s = wp_parse_args(
+		$s             = get_option( self::OPTION, array() );
+		$s             = wp_parse_args(
 			is_array( $s ) ? $s : array(),
 			array(
 				'excludes' => array(),
@@ -110,10 +110,10 @@ class WPSM_Settings {
 	 */
 	public static function import( $data ) {
 		if ( ! is_array( $data ) || ( $data['plugin'] ?? '' ) !== 'wp-site-mover' || ( $data['type'] ?? '' ) !== 'settings' || ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
-			throw new RuntimeException( __( 'This is not a WP Site Mover settings file.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'This is not a WP Site Mover settings file.', 'wp-site-mover' ) );
 		}
 		if ( (int) ( $data['format'] ?? 0 ) > 1 ) {
-			throw new RuntimeException( __( 'The settings were exported by a newer WP Site Mover. Update the plugin on this site first.', 'wp-site-mover' ) );
+			throw new RuntimeException( esc_html__( 'The settings were exported by a newer WP Site Mover. Update the plugin on this site first.', 'wp-site-mover' ) );
 		}
 		$changes = array();
 		if ( isset( $data['settings']['excludes'] ) ) {
