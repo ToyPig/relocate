@@ -74,6 +74,15 @@ class WPSM_Remote {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/settings',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'rest_settings' ),
+				'permission_callback' => array( __CLASS__, 'verify' ),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/receive',
 			array(
 				'methods'             => 'POST',
@@ -139,6 +148,24 @@ class WPSM_Remote {
 	}
 
 	/**
+	 * Settings handler: imports settings sent by the connected site.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	public static function rest_settings( WP_REST_Request $request ) {
+		try {
+			$saved = WPSM_Settings::import( json_decode( $request->get_body(), true ) );
+			return array(
+				'ok'       => true,
+				'excludes' => count( $saved['excludes'] ),
+			);
+		} catch ( Throwable $e ) {
+			return new WP_Error( 'wpsm_settings', $e->getMessage(), array( 'status' => 400 ) );
+		}
+	}
+
+	/**
 	 * Receive handler.
 	 *
 	 * @param WP_REST_Request $request Request.
@@ -159,7 +186,7 @@ class WPSM_Remote {
 	/**
 	 * Sends a signed request to the connected site.
 	 *
-	 * @param string $endpoint "ping" or "receive".
+	 * @param string $endpoint "ping", "settings" or "receive".
 	 * @param string $body     Body.
 	 * @return array Decoded response.
 	 * @throws RuntimeException On failure.
@@ -181,7 +208,7 @@ class WPSM_Remote {
 				array(
 					'timeout' => 'receive' === $endpoint ? 600 : 30,
 					'headers' => array(
-						'Content-Type'     => 'receive' === $endpoint ? 'application/zip' : 'text/plain',
+						'Content-Type'     => 'receive' === $endpoint ? 'application/zip' : ( 'settings' === $endpoint ? 'application/json' : 'text/plain' ),
 						'X-WPSM-Time'      => $time,
 						'X-WPSM-Signature' => hash_hmac( 'sha256', self::signing_string( $route, $time, $body ), $s['remote_key'] ),
 					),
@@ -213,5 +240,14 @@ class WPSM_Remote {
 	 */
 	public static function push( $path ) {
 		return self::call( 'receive', (string) file_get_contents( $path ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	}
+
+	/**
+	 * Sends this site's settings to the connected site.
+	 *
+	 * @return array Response.
+	 */
+	public static function push_settings() {
+		return self::call( 'settings', (string) wp_json_encode( WPSM_Settings::export() ) );
 	}
 }

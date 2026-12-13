@@ -20,7 +20,7 @@ class WPSM_Admin {
 	 */
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
-		foreach ( array( 'build_package', 'delete_package', 'download', 'send_changes', 'receive_upload', 'save_receive', 'save_remote', 'test_remote', 'save_settings' ) as $action ) {
+		foreach ( array( 'build_package', 'delete_package', 'download', 'send_changes', 'receive_upload', 'save_receive', 'save_remote', 'test_remote', 'save_settings', 'export_settings', 'import_settings', 'send_settings' ) as $action ) {
 			add_action( 'admin_post_wpsm_' . $action, array( __CLASS__, 'handle_' . $action ) );
 		}
 		add_filter( 'plugin_action_links_' . plugin_basename( WPSM_FILE ), array( __CLASS__, 'action_links' ) );
@@ -244,6 +244,54 @@ class WPSM_Admin {
 		$s   = WPSM_Settings::save( array( 'excludes' => $raw ) );
 		/* translators: %d: number of paths */
 		self::back( 'settings', 'success', sprintf( _n( 'Saved. %d path is ignored.', 'Saved. %d paths are ignored.', count( $s['excludes'] ), 'wp-site-mover' ), count( $s['excludes'] ) ) );
+	}
+
+	/**
+	 * Download the settings as a JSON file.
+	 */
+	public static function handle_export_settings() {
+		self::guard( 'export_settings' );
+		$host = sanitize_file_name( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		nocache_headers();
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="wp-site-mover-settings-' . $host . '.json"' );
+		echo wp_json_encode( WPSM_Settings::export(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON download.
+		exit;
+	}
+
+	/**
+	 * Import settings from an uploaded JSON file.
+	 */
+	public static function handle_import_settings() {
+		self::guard( 'import_settings' );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$file = isset( $_FILES['settings_file'] ) ? $_FILES['settings_file'] : null;
+		if ( ! $file || UPLOAD_ERR_OK !== $file['error'] || ! is_uploaded_file( $file['tmp_name'] ) ) {
+			self::back( 'settings', 'error', __( 'Upload failed. Choose a settings file exported from WP Site Mover.', 'wp-site-mover' ) );
+		}
+		try {
+			$data = json_decode( (string) file_get_contents( $file['tmp_name'] ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			$s    = WPSM_Settings::import( $data );
+			/* translators: %d: number of paths */
+			self::back( 'settings', 'success', sprintf( _n( 'Settings imported. %d path is ignored.', 'Settings imported. %d paths are ignored.', count( $s['excludes'] ), 'wp-site-mover' ), count( $s['excludes'] ) ) );
+		} catch ( Throwable $e ) {
+			self::back( 'settings', 'error', $e->getMessage() );
+		}
+	}
+
+	/**
+	 * Send the settings to the connected site.
+	 */
+	public static function handle_send_settings() {
+		self::guard( 'send_settings' );
+		try {
+			WPSM_Remote::push_settings();
+			$host = wp_parse_url( WPSM_Remote::settings()['remote_url'], PHP_URL_HOST );
+			/* translators: %s: site address */
+			self::back( 'settings', 'success', sprintf( __( 'Settings sent to %s.', 'wp-site-mover' ), $host ) );
+		} catch ( Throwable $e ) {
+			self::back( 'settings', 'error', $e->getMessage() );
+		}
 	}
 
 	/**
@@ -503,5 +551,25 @@ class WPSM_Admin {
 		echo '<p class="description">' . esc_html( sprintf( __( 'One path per line, relative to the WordPress folder, for example %s. A folder covers everything inside it. Lines starting with # are ignored.', 'wp-site-mover' ), WPSM_Storage::content_rel() . '/uploads/big-videos' ) ) . '</p>';
 		echo '<p class="description">' . esc_html__( 'Always left out:', 'wp-site-mover' ) . ' <code>' . implode( '</code>, <code>', array_map( 'esc_html', array_diff( WPSM_Storage::excludes(), $s['excludes'] ) ) ) . '</code>, ' . esc_html__( 'and version control and node_modules folders.', 'wp-site-mover' ) . '</p>';
 		echo '<p><button class="button button-primary">' . esc_html__( 'Save', 'wp-site-mover' ) . '</button></p></form></div>';
+
+		$r = WPSM_Remote::settings();
+		echo '<div class="card"><h2>' . esc_html__( 'Copy these settings to another site', 'wp-site-mover' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Moves the settings on this tab only. Connection addresses and keys stay on each site.', 'wp-site-mover' ) . '</p>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin-right:8px">';
+		wp_nonce_field( 'wpsm_export_settings' );
+		echo '<input type="hidden" name="action" value="wpsm_export_settings"><button class="button">' . esc_html__( 'Export settings file', 'wp-site-mover' ) . '</button></form>';
+		if ( $r['remote_url'] && $r['remote_key'] ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block">';
+			wp_nonce_field( 'wpsm_send_settings' );
+			/* translators: %s: site address */
+			echo '<input type="hidden" name="action" value="wpsm_send_settings"><button class="button button-primary">' . esc_html( sprintf( __( 'Send to %s', 'wp-site-mover' ), wp_parse_url( $r['remote_url'], PHP_URL_HOST ) ) ) . '</button></form>';
+		} else {
+			echo '<p class="description">' . esc_html__( 'Connect a site under Send changes to send settings to it directly.', 'wp-site-mover' ) . '</p>';
+		}
+		echo '<h3>' . esc_html__( 'Import a settings file', 'wp-site-mover' ) . '</h3>';
+		echo '<form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		wp_nonce_field( 'wpsm_import_settings' );
+		echo '<input type="hidden" name="action" value="wpsm_import_settings"><input type="file" name="settings_file" accept=".json,application/json" required> <button class="button">' . esc_html__( 'Import', 'wp-site-mover' ) . '</button></form>';
+		echo '<p class="description">' . esc_html__( 'Importing replaces the list of paths to ignore on this site.', 'wp-site-mover' ) . '</p></div>';
 	}
 }

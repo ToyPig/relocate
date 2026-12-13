@@ -79,4 +79,46 @@ class WPSM_Settings {
 		}
 		return array_values( array_unique( $out ) );
 	}
+
+	/**
+	 * Settings as a portable export.
+	 *
+	 * Connection details (site addresses and keys) are never included.
+	 *
+	 * @return array
+	 */
+	public static function export() {
+		return array(
+			'plugin'   => 'wp-site-mover',
+			'type'     => 'settings',
+			'format'   => 1,
+			'version'  => WPSM_VERSION,
+			'source'   => home_url(),
+			'exported' => gmdate( 'c' ),
+			'settings' => array(
+				'excludes' => self::excludes(),
+			),
+		);
+	}
+
+	/**
+	 * Imports an export made by export().
+	 *
+	 * @param mixed $data Decoded export.
+	 * @return array Saved settings.
+	 * @throws RuntimeException When the data is not a WP Site Mover settings export.
+	 */
+	public static function import( $data ) {
+		if ( ! is_array( $data ) || ( $data['plugin'] ?? '' ) !== 'wp-site-mover' || ( $data['type'] ?? '' ) !== 'settings' || ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
+			throw new RuntimeException( __( 'This is not a WP Site Mover settings file.', 'wp-site-mover' ) );
+		}
+		if ( (int) ( $data['format'] ?? 0 ) > 1 ) {
+			throw new RuntimeException( __( 'The settings were exported by a newer WP Site Mover. Update the plugin on this site first.', 'wp-site-mover' ) );
+		}
+		$changes = array();
+		if ( isset( $data['settings']['excludes'] ) ) {
+			$changes['excludes'] = (array) $data['settings']['excludes'];
+		}
+		return self::save( $changes );
+	}
 }
