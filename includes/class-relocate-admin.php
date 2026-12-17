@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Relocate_Admin {
 
-	const SLUG = 'relocate';
+	const SLUG = 'toypig-relocate';
 	const CAP  = 'manage_options';
 
 	/**
@@ -38,7 +38,7 @@ class Relocate_Admin {
 	 * Adds the menu entry.
 	 */
 	public static function menu() {
-		self::$hook = add_management_page( __( 'Relocate', 'relocate' ), __( 'Relocate', 'relocate' ), self::CAP, self::SLUG, array( __CLASS__, 'render' ) );
+		self::$hook = add_management_page( __( 'ToyPig Relocate', 'toypig-relocate' ), __( 'Relocate', 'toypig-relocate' ), self::CAP, self::SLUG, array( __CLASS__, 'render' ) );
 	}
 
 	/**
@@ -48,7 +48,7 @@ class Relocate_Admin {
 	 * @return string[]
 	 */
 	public static function action_links( $links ) {
-		array_unshift( $links, '<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'Open', 'relocate' ) . '</a>' );
+		array_unshift( $links, '<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'Open', 'toypig-relocate' ) . '</a>' );
 		return $links;
 	}
 
@@ -75,7 +75,7 @@ class Relocate_Admin {
 	 */
 	private static function guard( $action ) {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to do that.', 'relocate' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to do that.', 'toypig-relocate' ), 403 );
 		}
 		check_admin_referer( 'relocate_' . $action );
 	}
@@ -114,7 +114,7 @@ class Relocate_Admin {
 		try {
 			$p = Relocate_Package::build();
 			/* translators: 1: file count, 2: size */
-			self::back( 'package', 'success', sprintf( __( 'Package built: %1$s files, %2$s. Download both the archive and installer.php below.', 'relocate' ), number_format_i18n( $p['files'] ), size_format( $p['size'] ) ) );
+			self::back( 'package', 'success', sprintf( __( 'Package built: %1$s files, %2$s. Download both the archive and installer.php below.', 'toypig-relocate' ), number_format_i18n( $p['files'] ), size_format( $p['size'] ) ) );
 		} catch ( Throwable $e ) {
 			self::back( 'package', 'error', $e->getMessage() );
 		}
@@ -126,7 +126,7 @@ class Relocate_Admin {
 	public static function handle_delete_package() {
 		self::guard( 'delete_package' );
 		Relocate_Package::delete( isset( $_POST['id'] ) ? sanitize_key( wp_unslash( $_POST['id'] ) ) : '' );
-		self::back( 'package', 'success', __( 'Package deleted.', 'relocate' ) );
+		self::back( 'package', 'success', __( 'Package deleted.', 'toypig-relocate' ) );
 	}
 
 	/**
@@ -134,7 +134,7 @@ class Relocate_Admin {
 	 */
 	public static function handle_download() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to do that.', 'relocate' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to do that.', 'toypig-relocate' ), 403 );
 		}
 		check_admin_referer( 'relocate_download' );
 		$id   = isset( $_GET['id'] ) ? sanitize_key( wp_unslash( $_GET['id'] ) ) : '';
@@ -161,7 +161,7 @@ class Relocate_Admin {
 			$s      = $bundle['summary'];
 			if ( ! $s['files'] && ! $s['deleted'] && ! $s['posts'] && ! $s['menus'] && ! $s['options'] ) {
 				wp_delete_file( $bundle['path'] );
-				self::back( 'changes', 'warning', __( 'Nothing to send: no changed files in the ticked areas and no content or settings ticked.', 'relocate' ) );
+				self::back( 'changes', 'warning', __( 'Nothing to send: no changed files in the ticked areas and no content or settings ticked.', 'toypig-relocate' ) );
 			}
 			if ( 'push' === $mode ) {
 				try {
@@ -171,7 +171,7 @@ class Relocate_Admin {
 				}
 				Relocate_Changes::record_baseline( $bundle['areas'] );
 				$details = array_merge( (array) ( $report['log'] ?? array() ), array_map( fn( $w ) => '⚠ ' . $w, (array) ( $report['warnings'] ?? array() ) ) );
-				self::back( 'changes', empty( $report['warnings'] ) ? 'success' : 'warning', __( 'Changes pushed.', 'relocate' ), $details );
+				self::back( 'changes', empty( $report['warnings'] ) ? 'success' : 'warning', __( 'Changes pushed.', 'toypig-relocate' ), $details );
 			}
 			Relocate_Changes::record_baseline( $bundle['areas'] );
 			$path = $bundle['path'];
@@ -196,11 +196,11 @@ class Relocate_Admin {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$file = isset( $_FILES['bundle'] ) ? $_FILES['bundle'] : null;
 		if ( ! $file || UPLOAD_ERR_OK !== $file['error'] || ! is_uploaded_file( $file['tmp_name'] ) ) {
-			self::back( 'receive', 'error', __( 'Upload failed. The file may be bigger than this server allows; use a connected push instead.', 'relocate' ) );
+			self::back( 'receive', 'error', __( 'Upload failed. The file may be bigger than this server allows; use a connected push instead.', 'toypig-relocate' ) );
 		}
 		$path = self::store_upload( $file );
 		if ( ! $path ) {
-			self::back( 'receive', 'error', __( 'The upload could not be saved. Make sure it is a .zip change file.', 'relocate' ) );
+			self::back( 'receive', 'error', __( 'The upload could not be saved. Make sure it is a .zip change file.', 'toypig-relocate' ) );
 		}
 		// back() exits, which would skip a finally block, so the file is deleted before redirecting.
 		try {
@@ -211,7 +211,7 @@ class Relocate_Admin {
 		}
 		wp_delete_file( $path );
 		$details = array_merge( $report['log'], array_map( fn( $w ) => '⚠ ' . $w, $report['warnings'] ) );
-		self::back( 'receive', $report['warnings'] ? 'warning' : 'success', __( 'Changes applied.', 'relocate' ), $details );
+		self::back( 'receive', $report['warnings'] ? 'warning' : 'success', __( 'Changes applied.', 'toypig-relocate' ), $details );
 	}
 
 	/**
@@ -225,7 +225,7 @@ class Relocate_Admin {
 			$changes['receive_key'] = Relocate_Remote::new_key();
 		}
 		Relocate_Remote::save_settings( $changes );
-		self::back( 'receive', 'success', __( 'Saved.', 'relocate' ) );
+		self::back( 'receive', 'success', __( 'Saved.', 'toypig-relocate' ) );
 	}
 
 	/**
@@ -258,7 +258,7 @@ class Relocate_Admin {
 		$raw = isset( $_POST['excludes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['excludes'] ) ) : '';
 		$s   = Relocate_Settings::save( array( 'excludes' => $raw ) );
 		/* translators: %d: number of paths */
-		self::back( 'settings', 'success', sprintf( _n( 'Saved. %d path is ignored.', 'Saved. %d paths are ignored.', count( $s['excludes'] ), 'relocate' ), count( $s['excludes'] ) ) );
+		self::back( 'settings', 'success', sprintf( _n( 'Saved. %d path is ignored.', 'Saved. %d paths are ignored.', count( $s['excludes'] ), 'toypig-relocate' ), count( $s['excludes'] ) ) );
 	}
 
 	/**
@@ -310,13 +310,13 @@ class Relocate_Admin {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$file = isset( $_FILES['settings_file'] ) ? $_FILES['settings_file'] : null;
 		if ( ! $file || UPLOAD_ERR_OK !== $file['error'] || ! is_uploaded_file( $file['tmp_name'] ) ) {
-			self::back( 'settings', 'error', __( 'Upload failed. Choose a settings file exported from Relocate.', 'relocate' ) );
+			self::back( 'settings', 'error', __( 'Upload failed. Choose a settings file exported from Relocate.', 'toypig-relocate' ) );
 		}
 		try {
 			$data = json_decode( (string) file_get_contents( $file['tmp_name'] ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 			$s    = Relocate_Settings::import( $data );
 			/* translators: %d: number of paths */
-			self::back( 'settings', 'success', sprintf( _n( 'Settings imported. %d path is ignored.', 'Settings imported. %d paths are ignored.', count( $s['excludes'] ), 'relocate' ), count( $s['excludes'] ) ) );
+			self::back( 'settings', 'success', sprintf( _n( 'Settings imported. %d path is ignored.', 'Settings imported. %d paths are ignored.', count( $s['excludes'] ), 'toypig-relocate' ), count( $s['excludes'] ) ) );
 		} catch ( Throwable $e ) {
 			self::back( 'settings', 'error', $e->getMessage() );
 		}
@@ -331,7 +331,7 @@ class Relocate_Admin {
 			Relocate_Remote::push_settings();
 			$host = wp_parse_url( Relocate_Remote::settings()['remote_url'], PHP_URL_HOST );
 			/* translators: %s: site address */
-			self::back( 'settings', 'success', sprintf( __( 'Settings sent to %s.', 'relocate' ), $host ) );
+			self::back( 'settings', 'success', sprintf( __( 'Settings sent to %s.', 'toypig-relocate' ), $host ) );
 		} catch ( Throwable $e ) {
 			self::back( 'settings', 'error', $e->getMessage() );
 		}
@@ -344,7 +344,7 @@ class Relocate_Admin {
 		try {
 			$info = Relocate_Remote::call( 'ping' );
 			/* translators: 1: site name, 2: address */
-			self::back( 'changes', 'success', sprintf( __( 'Connected to "%1$s" (%2$s).', 'relocate' ), $info['name'], $info['home'] ) );
+			self::back( 'changes', 'success', sprintf( __( 'Connected to "%1$s" (%2$s).', 'toypig-relocate' ), $info['name'], $info['home'] ) );
 		} catch ( Throwable $e ) {
 			self::back( 'changes', 'error', $e->getMessage() );
 		}
@@ -361,14 +361,14 @@ class Relocate_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'package';
 		$tabs = array(
-			'package'  => __( 'Full copy', 'relocate' ),
-			'changes'  => __( 'Send changes', 'relocate' ),
-			'receive'  => __( 'Receive changes', 'relocate' ),
-			'settings' => __( 'Settings', 'relocate' ),
+			'package'  => __( 'Full copy', 'toypig-relocate' ),
+			'changes'  => __( 'Send changes', 'toypig-relocate' ),
+			'receive'  => __( 'Receive changes', 'toypig-relocate' ),
+			'settings' => __( 'Settings', 'toypig-relocate' ),
 		);
 		$tab  = isset( $tabs[ $tab ] ) ? $tab : 'package';
 
-		echo '<div class="wrap relocate-wrap"><h1>' . esc_html__( 'Relocate', 'relocate' ) . '</h1>';
+		echo '<div class="wrap relocate-wrap"><h1>' . esc_html__( 'ToyPig Relocate', 'toypig-relocate' ) . '</h1>';
 		self::notice();
 		echo '<nav class="nav-tab-wrapper">';
 		foreach ( $tabs as $key => $label ) {
@@ -442,22 +442,22 @@ class Relocate_Admin {
 	 */
 	private static function render_package() {
 		$packages = Relocate_Package::all();
-		echo '<div class="card"><h2>' . esc_html__( 'Make a full copy of this site', 'relocate' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Packs every file and the whole database into one archive, plus an installer.php that sets the copy up on any host. No WordPress needed there first.', 'relocate' ) . '</p>';
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-relocate-busy="' . esc_attr__( 'Building… keep this page open', 'relocate' ) . '">';
+		echo '<div class="card"><h2>' . esc_html__( 'Make a full copy of this site', 'toypig-relocate' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Packs every file and the whole database into one archive, plus an installer.php that sets the copy up on any host. No WordPress needed there first.', 'toypig-relocate' ) . '</p>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-relocate-busy="' . esc_attr__( 'Building… keep this page open', 'toypig-relocate' ) . '">';
 		wp_nonce_field( 'relocate_build_package' );
-		echo '<input type="hidden" name="action" value="relocate_build_package"><button class="button button-primary button-hero">' . esc_html__( 'Build package', 'relocate' ) . '</button></form>';
-		echo '<details><summary>' . esc_html__( 'How to move the site to a host', 'relocate' ) . '</summary><ol class="relocate-steps">';
-		echo '<li>' . esc_html__( 'In your hosting panel, create an empty MySQL database and a user for it. Note the name, user, password and host.', 'relocate' ) . '</li>';
-		echo '<li>' . esc_html__( 'Upload the archive and installer.php to the empty folder for the site (usually public_html), by FTP or the host\'s file manager.', 'relocate' ) . '</li>';
-		echo '<li>' . esc_html__( 'Open https://your-domain/installer.php, enter the install key shown below and the database details, and press Install.', 'relocate' ) . '</li>';
-		echo '<li>' . esc_html__( 'Log in with your usual username and password, then press "Delete installer files" on the last screen.', 'relocate' ) . '</li>';
+		echo '<input type="hidden" name="action" value="relocate_build_package"><button class="button button-primary button-hero">' . esc_html__( 'Build package', 'toypig-relocate' ) . '</button></form>';
+		echo '<details><summary>' . esc_html__( 'How to move the site to a host', 'toypig-relocate' ) . '</summary><ol class="relocate-steps">';
+		echo '<li>' . esc_html__( 'In your hosting panel, create an empty MySQL database and a user for it. Note the name, user, password and host.', 'toypig-relocate' ) . '</li>';
+		echo '<li>' . esc_html__( 'Upload the archive and installer.php to the empty folder for the site (usually public_html), by FTP or the host\'s file manager.', 'toypig-relocate' ) . '</li>';
+		echo '<li>' . esc_html__( 'Open https://your-domain/installer.php, enter the install key shown below and the database details, and press Install.', 'toypig-relocate' ) . '</li>';
+		echo '<li>' . esc_html__( 'Log in with your usual username and password, then press "Delete installer files" on the last screen.', 'toypig-relocate' ) . '</li>';
 		echo '</ol></details></div>';
 
 		if ( ! $packages ) {
 			return;
 		}
-		echo '<h2>' . esc_html__( 'Packages', 'relocate' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Built', 'relocate' ) . '</th><th>' . esc_html__( 'Size', 'relocate' ) . '</th><th>' . esc_html__( 'Install key', 'relocate' ) . '</th><th>' . esc_html__( 'Download', 'relocate' ) . '</th><th></th></tr></thead><tbody>';
+		echo '<h2>' . esc_html__( 'Packages', 'toypig-relocate' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Built', 'toypig-relocate' ) . '</th><th>' . esc_html__( 'Size', 'toypig-relocate' ) . '</th><th>' . esc_html__( 'Install key', 'toypig-relocate' ) . '</th><th>' . esc_html__( 'Download', 'toypig-relocate' ) . '</th><th></th></tr></thead><tbody>';
 		foreach ( $packages as $p ) {
 			$dl = function ( $part ) use ( $p ) {
 				return wp_nonce_url(
@@ -472,16 +472,16 @@ class Relocate_Admin {
 					'relocate_download'
 				);
 			};
-			echo '<tr><td>' . esc_html( get_date_from_gmt( $p['created'], 'j M Y, H:i' ) ) . '<br><span class="relocate-count">' . esc_html( sprintf( /* translators: 1: files, 2: tables */ __( '%1$s files, %2$s tables', 'relocate' ), number_format_i18n( $p['files'] ), $p['tables'] ) ) . '</span></td>';
+			echo '<tr><td>' . esc_html( get_date_from_gmt( $p['created'], 'j M Y, H:i' ) ) . '<br><span class="relocate-count">' . esc_html( sprintf( /* translators: 1: files, 2: tables */ __( '%1$s files, %2$s tables', 'toypig-relocate' ), number_format_i18n( $p['files'] ), $p['tables'] ) ) . '</span></td>';
 			echo '<td>' . esc_html( size_format( $p['size'] ) ) . '</td>';
 			echo '<td><span class="relocate-key">' . esc_html( $p['key'] ) . '</span></td>';
-			echo '<td><a class="button button-primary" href="' . esc_url( $dl( 'archive' ) ) . '">' . esc_html__( 'Archive', 'relocate' ) . '</a> <a class="button" href="' . esc_url( $dl( 'installer' ) ) . '">installer.php</a></td>';
+			echo '<td><a class="button button-primary" href="' . esc_url( $dl( 'archive' ) ) . '">' . esc_html__( 'Archive', 'toypig-relocate' ) . '</a> <a class="button" href="' . esc_url( $dl( 'installer' ) ) . '">installer.php</a></td>';
 			echo '<td><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 			wp_nonce_field( 'relocate_delete_package' );
-			echo '<input type="hidden" name="action" value="relocate_delete_package"><input type="hidden" name="id" value="' . esc_attr( $p['id'] ) . '"><button class="button-link button-link-delete">' . esc_html__( 'Delete', 'relocate' ) . '</button></form></td></tr>';
+			echo '<input type="hidden" name="action" value="relocate_delete_package"><input type="hidden" name="id" value="' . esc_attr( $p['id'] ) . '"><button class="button-link button-link-delete">' . esc_html__( 'Delete', 'toypig-relocate' ) . '</button></form></td></tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">' . esc_html__( 'Archives contain your database, including password hashes. Delete old ones you no longer need.', 'relocate' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Archives contain your database, including password hashes. Delete old ones you no longer need.', 'toypig-relocate' ) . '</p>';
 	}
 
 	/**
@@ -493,28 +493,28 @@ class Relocate_Admin {
 		$since    = $baseline['time'];
 
 		// Connection.
-		echo '<div class="card"><h2>' . esc_html__( 'Connected site', 'relocate' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Optional. On the other site, open Tools → Relocate → Receive changes, turn receiving on and copy its connection key here. Without a connection you can download a change file and upload it there instead.', 'relocate' ) . '</p>';
+		echo '<div class="card"><h2>' . esc_html__( 'Connected site', 'toypig-relocate' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Optional. On the other site, open Tools → Relocate → Receive changes, turn receiving on and copy its connection key here. Without a connection you can download a change file and upload it there instead.', 'toypig-relocate' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'relocate_save_remote' );
-		echo '<input type="hidden" name="action" value="relocate_save_remote"><table class="form-table"><tr><th><label for="relocate-remote-url">' . esc_html__( 'Site address', 'relocate' ) . '</label></th><td><input id="relocate-remote-url" class="regular-text" type="url" name="remote_url" placeholder="https://example.org" value="' . esc_attr( $s['remote_url'] ) . '"></td></tr>';
-		echo '<tr><th><label for="relocate-remote-key">' . esc_html__( 'Connection key', 'relocate' ) . '</label></th><td><input id="relocate-remote-key" class="regular-text" type="password" name="remote_key" autocomplete="off" placeholder="' . esc_attr( $s['remote_key'] ? __( 'Saved (leave blank to keep)', 'relocate' ) : 'rlk_…' ) . '"></td></tr></table>';
-		echo '<button class="button">' . esc_html__( 'Save and test connection', 'relocate' ) . '</button></form></div>';
+		echo '<input type="hidden" name="action" value="relocate_save_remote"><table class="form-table"><tr><th><label for="relocate-remote-url">' . esc_html__( 'Site address', 'toypig-relocate' ) . '</label></th><td><input id="relocate-remote-url" class="regular-text" type="url" name="remote_url" placeholder="https://example.org" value="' . esc_attr( $s['remote_url'] ) . '"></td></tr>';
+		echo '<tr><th><label for="relocate-remote-key">' . esc_html__( 'Connection key', 'toypig-relocate' ) . '</label></th><td><input id="relocate-remote-key" class="regular-text" type="password" name="remote_key" autocomplete="off" placeholder="' . esc_attr( $s['remote_key'] ? __( 'Saved (leave blank to keep)', 'toypig-relocate' ) : 'rlk_…' ) . '"></td></tr></table>';
+		echo '<button class="button">' . esc_html__( 'Save and test connection', 'toypig-relocate' ) . '</button></form></div>';
 
 		// What to send.
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'relocate_send_changes' );
 		echo '<input type="hidden" name="action" value="relocate_send_changes">';
-		echo '<h2>' . esc_html__( 'What to send', 'relocate' ) . '</h2>';
+		echo '<h2>' . esc_html__( 'What to send', 'toypig-relocate' ) . '</h2>';
 		if ( $since ) {
 			/* translators: %s: date */
-			echo '<p>' . esc_html( sprintf( __( 'Changes are counted since the last package or send: %s.', 'relocate' ), get_date_from_gmt( $since, 'j M Y, H:i' ) ) ) . '</p>';
+			echo '<p>' . esc_html( sprintf( __( 'Changes are counted since the last package or send: %s.', 'toypig-relocate' ), get_date_from_gmt( $since, 'j M Y, H:i' ) ) ) . '</p>';
 		} else {
-			echo '<p>' . esc_html__( 'Nothing sent yet, so every file counts as changed. Build a full package first if the other site is a copy of this one.', 'relocate' ) . '</p>';
+			echo '<p>' . esc_html__( 'Nothing sent yet, so every file counts as changed. Build a full package first if the other site is a copy of this one.', 'toypig-relocate' ) . '</p>';
 		}
 
 		// Files.
-		echo '<div class="card"><h3>' . esc_html__( 'Files', 'relocate' ) . '</h3><div class="relocate-areas">';
+		echo '<div class="card"><h3>' . esc_html__( 'Files', 'toypig-relocate' ) . '</h3><div class="relocate-areas">';
 		$active = array( 'themes/' . get_stylesheet() );
 		foreach ( Relocate_Changes::areas() as $area => $label ) {
 			$c     = Relocate_Changes::file_changes( array( $area ) );
@@ -525,13 +525,13 @@ class Relocate_Admin {
 				esc_attr( $area ),
 				checked( $check, true, false ),
 				esc_html( $label ),
-				esc_html( $count ? sprintf( /* translators: %d: count */ _n( '%d changed file', '%d changed files', $count, 'relocate' ), $count ) : __( 'no changes', 'relocate' ) )
+				esc_html( $count ? sprintf( /* translators: %d: count */ _n( '%d changed file', '%d changed files', $count, 'toypig-relocate' ), $count ) : __( 'no changes', 'toypig-relocate' ) )
 			);
 		}
-		echo '</div><label><input type="checkbox" name="all_files" value="1"> ' . esc_html__( 'Send every file in the ticked areas, not only changed ones', 'relocate' ) . '</label></div>';
+		echo '</div><label><input type="checkbox" name="all_files" value="1"> ' . esc_html__( 'Send every file in the ticked areas, not only changed ones', 'toypig-relocate' ) . '</label></div>';
 
 		// Content.
-		echo '<div class="card"><h3>' . esc_html__( 'Pages, posts and blocks', 'relocate' ) . '</h3><p class="description">' . esc_html__( 'Images they use are sent with them. Comments and users are never sent.', 'relocate' ) . '</p><div class="relocate-posts"><table class="widefat striped"><tbody>';
+		echo '<div class="card"><h3>' . esc_html__( 'Pages, posts and blocks', 'toypig-relocate' ) . '</h3><p class="description">' . esc_html__( 'Images they use are sent with them. Comments and users are never sent.', 'toypig-relocate' ) . '</p><div class="relocate-posts"><table class="widefat striped"><tbody>';
 		foreach ( Relocate_Changes::recent_posts() as $post ) {
 			$changed = ! $since || $post->post_modified_gmt > $since;
 			$type    = get_post_type_object( $post->post_type );
@@ -539,8 +539,8 @@ class Relocate_Admin {
 				'<tr><td style="width:2em"><input type="checkbox" name="posts[]" value="%d" id="relocate-p-%1$d"%s></td><td><label for="relocate-p-%1$d">%s</label> %s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
 				(int) $post->ID,
 				checked( $changed && $since, true, false ),
-				esc_html( $post->post_title ? $post->post_title : __( '(no title)', 'relocate' ) ),
-				$changed && $since ? '<span class="relocate-badge">' . esc_html__( 'changed', 'relocate' ) . '</span>' : '',
+				esc_html( $post->post_title ? $post->post_title : __( '(no title)', 'toypig-relocate' ) ),
+				$changed && $since ? '<span class="relocate-badge">' . esc_html__( 'changed', 'toypig-relocate' ) . '</span>' : '',
 				esc_html( $type ? $type->labels->singular_name : $post->post_type ),
 				esc_html( $post->post_status ),
 				esc_html( get_date_from_gmt( $post->post_modified_gmt, 'j M Y, H:i' ) )
@@ -549,16 +549,16 @@ class Relocate_Admin {
 		echo '</tbody></table></div></div>';
 
 		// Menus and settings.
-		echo '<div class="card relocate-groups"><h3>' . esc_html__( 'Menus', 'relocate' ) . '</h3>';
+		echo '<div class="card relocate-groups"><h3>' . esc_html__( 'Menus', 'toypig-relocate' ) . '</h3>';
 		$menus = wp_get_nav_menus();
 		if ( ! $menus ) {
-			echo '<p>' . esc_html__( 'No menus.', 'relocate' ) . '</p>';
+			echo '<p>' . esc_html__( 'No menus.', 'toypig-relocate' ) . '</p>';
 		}
 		foreach ( $menus as $menu ) {
 			printf( '<label><input type="checkbox" name="menus[]" value="%d"> %s <span class="relocate-count">(%d)</span></label>', (int) $menu->term_id, esc_html( $menu->name ), (int) $menu->count );
 		}
-		echo '<p class="description">' . esc_html__( 'A sent menu replaces the menu with the same name on the other site. Pages it links to must be on that site or ticked above.', 'relocate' ) . '</p>';
-		echo '<h3>' . esc_html__( 'Settings', 'relocate' ) . '</h3>';
+		echo '<p class="description">' . esc_html__( 'A sent menu replaces the menu with the same name on the other site. Pages it links to must be on that site or ticked above.', 'toypig-relocate' ) . '</p>';
+		echo '<h3>' . esc_html__( 'Settings', 'toypig-relocate' ) . '</h3>';
 		foreach ( Relocate_Changes::option_groups() as $key => $label ) {
 			printf( '<label><input type="checkbox" name="options[]" value="%s"> %s</label>', esc_attr( $key ), esc_html( $label ) );
 		}
@@ -567,9 +567,9 @@ class Relocate_Admin {
 		echo '<p class="submit">';
 		if ( $s['remote_url'] && $s['remote_key'] ) {
 			/* translators: %s: site address */
-			echo '<button class="button button-primary button-hero" name="mode" value="push">' . esc_html( sprintf( __( 'Push to %s', 'relocate' ), wp_parse_url( $s['remote_url'], PHP_URL_HOST ) ) ) . '</button> ';
+			echo '<button class="button button-primary button-hero" name="mode" value="push">' . esc_html( sprintf( __( 'Push to %s', 'toypig-relocate' ), wp_parse_url( $s['remote_url'], PHP_URL_HOST ) ) ) . '</button> ';
 		}
-		echo '<button class="button button-hero" name="mode" value="download">' . esc_html__( 'Download change file', 'relocate' ) . '</button></p>';
+		echo '<button class="button button-hero" name="mode" value="download">' . esc_html__( 'Download change file', 'toypig-relocate' ) . '</button></p>';
 		echo '</form>';
 	}
 
@@ -578,25 +578,25 @@ class Relocate_Admin {
 	 */
 	private static function render_receive() {
 		$s = Relocate_Remote::settings();
-		echo '<div class="card"><h2>' . esc_html__( 'Upload a change file', 'relocate' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Applies a change file made on another site with Send changes. Only what it contains is touched: users, comments and content that only exists here stay as they are.', 'relocate' ) . '</p>';
+		echo '<div class="card"><h2>' . esc_html__( 'Upload a change file', 'toypig-relocate' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Applies a change file made on another site with Send changes. Only what it contains is touched: users, comments and content that only exists here stay as they are.', 'toypig-relocate' ) . '</p>';
 		echo '<form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'relocate_receive_upload' );
-		echo '<input type="hidden" name="action" value="relocate_receive_upload"><input type="file" name="bundle" accept=".zip" required> <button class="button button-primary">' . esc_html__( 'Apply changes', 'relocate' ) . '</button></form>';
+		echo '<input type="hidden" name="action" value="relocate_receive_upload"><input type="file" name="bundle" accept=".zip" required> <button class="button button-primary">' . esc_html__( 'Apply changes', 'toypig-relocate' ) . '</button></form>';
 		/* translators: %s: size */
-		echo '<p class="description">' . esc_html( sprintf( __( 'This server accepts uploads up to %s.', 'relocate' ), size_format( wp_max_upload_size() ) ) ) . '</p></div>';
+		echo '<p class="description">' . esc_html( sprintf( __( 'This server accepts uploads up to %s.', 'toypig-relocate' ), size_format( wp_max_upload_size() ) ) ) . '</p></div>';
 
-		echo '<div class="card"><h2>' . esc_html__( 'Let another site push changes here', 'relocate' ) . '</h2>';
+		echo '<div class="card"><h2>' . esc_html__( 'Let another site push changes here', 'toypig-relocate' ) . '</h2>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'relocate_save_receive' );
 		echo '<input type="hidden" name="action" value="relocate_save_receive">';
-		echo '<p><label><input type="checkbox" name="receive_enabled" value="1"' . checked( $s['receive_enabled'], true, false ) . '> ' . esc_html__( 'Allow pushes from a site that has this connection key', 'relocate' ) . '</label></p>';
+		echo '<p><label><input type="checkbox" name="receive_enabled" value="1"' . checked( $s['receive_enabled'], true, false ) . '> ' . esc_html__( 'Allow pushes from a site that has this connection key', 'toypig-relocate' ) . '</label></p>';
 		if ( $s['receive_enabled'] && $s['receive_key'] ) {
-			echo '<p>' . esc_html__( 'Connection key:', 'relocate' ) . ' <span class="relocate-key">' . esc_html( $s['receive_key'] ) . '</span></p>';
-			echo '<p class="description">' . esc_html__( 'Anyone with this key can change this site\'s content. Keep it private, and turn receiving off when you are not using it.', 'relocate' ) . '</p>';
-			echo '<p><label><input type="checkbox" name="regenerate" value="1"> ' . esc_html__( 'Make a new key (the old one stops working)', 'relocate' ) . '</label></p>';
+			echo '<p>' . esc_html__( 'Connection key:', 'toypig-relocate' ) . ' <span class="relocate-key">' . esc_html( $s['receive_key'] ) . '</span></p>';
+			echo '<p class="description">' . esc_html__( 'Anyone with this key can change this site\'s content. Keep it private, and turn receiving off when you are not using it.', 'toypig-relocate' ) . '</p>';
+			echo '<p><label><input type="checkbox" name="regenerate" value="1"> ' . esc_html__( 'Make a new key (the old one stops working)', 'toypig-relocate' ) . '</label></p>';
 		}
-		echo '<button class="button">' . esc_html__( 'Save', 'relocate' ) . '</button></form></div>';
+		echo '<button class="button">' . esc_html__( 'Save', 'toypig-relocate' ) . '</button></form></div>';
 	}
 
 	/**
@@ -604,37 +604,37 @@ class Relocate_Admin {
 	 */
 	private static function render_settings() {
 		$s = Relocate_Settings::get();
-		echo '<div class="card"><h2>' . esc_html__( 'Folders and files to ignore', 'relocate' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Anything listed here is left out of full packages and change files, and is never written or deleted when this site receives changes.', 'relocate' ) . '</p>';
+		echo '<div class="card"><h2>' . esc_html__( 'Folders and files to ignore', 'toypig-relocate' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Anything listed here is left out of full packages and change files, and is never written or deleted when this site receives changes.', 'toypig-relocate' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'relocate_save_settings' );
 		echo '<input type="hidden" name="action" value="relocate_save_settings">';
-		echo '<p><label for="relocate-excludes" class="screen-reader-text">' . esc_html__( 'Paths to ignore', 'relocate' ) . '</label>';
+		echo '<p><label for="relocate-excludes" class="screen-reader-text">' . esc_html__( 'Paths to ignore', 'toypig-relocate' ) . '</label>';
 		$example = Relocate_Storage::display( Relocate_Paths::uploads_dir() . '/big-videos' );
 		echo '<textarea id="relocate-excludes" name="excludes" rows="8" class="large-text code" placeholder="' . esc_attr( $example ) . '">' . esc_textarea( implode( "\n", $s['excludes'] ) ) . '</textarea></p>';
 		/* translators: %s: example path */
-		echo '<p class="description">' . esc_html( sprintf( __( 'One path per line, relative to the WordPress folder (for example %s), or a full path for folders outside it. A folder covers everything inside it. Lines starting with # are ignored.', 'relocate' ), $example ) ) . '</p>';
-		echo '<p class="description">' . esc_html__( 'Always left out:', 'relocate' ) . ' <code>' . implode( '</code>, <code>', array_map( 'esc_html', array_map( array( 'Relocate_Storage', 'display' ), Relocate_Storage::default_exclude_paths() ) ) ) . '</code>, ' . esc_html__( 'and version control and node_modules folders.', 'relocate' ) . '</p>';
-		echo '<p><button class="button button-primary">' . esc_html__( 'Save', 'relocate' ) . '</button></p></form></div>';
+		echo '<p class="description">' . esc_html( sprintf( __( 'One path per line, relative to the WordPress folder (for example %s), or a full path for folders outside it. A folder covers everything inside it. Lines starting with # are ignored.', 'toypig-relocate' ), $example ) ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Always left out:', 'toypig-relocate' ) . ' <code>' . implode( '</code>, <code>', array_map( 'esc_html', array_map( array( 'Relocate_Storage', 'display' ), Relocate_Storage::default_exclude_paths() ) ) ) . '</code>, ' . esc_html__( 'and version control and node_modules folders.', 'toypig-relocate' ) . '</p>';
+		echo '<p><button class="button button-primary">' . esc_html__( 'Save', 'toypig-relocate' ) . '</button></p></form></div>';
 
 		$r = Relocate_Remote::settings();
-		echo '<div class="card"><h2>' . esc_html__( 'Copy these settings to another site', 'relocate' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Moves the settings on this tab only. Connection addresses and keys stay on each site.', 'relocate' ) . '</p>';
+		echo '<div class="card"><h2>' . esc_html__( 'Copy these settings to another site', 'toypig-relocate' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Moves the settings on this tab only. Connection addresses and keys stay on each site.', 'toypig-relocate' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin-right:8px">';
 		wp_nonce_field( 'relocate_export_settings' );
-		echo '<input type="hidden" name="action" value="relocate_export_settings"><button class="button">' . esc_html__( 'Export settings file', 'relocate' ) . '</button></form>';
+		echo '<input type="hidden" name="action" value="relocate_export_settings"><button class="button">' . esc_html__( 'Export settings file', 'toypig-relocate' ) . '</button></form>';
 		if ( $r['remote_url'] && $r['remote_key'] ) {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block">';
 			wp_nonce_field( 'relocate_send_settings' );
 			/* translators: %s: site address */
-			echo '<input type="hidden" name="action" value="relocate_send_settings"><button class="button button-primary">' . esc_html( sprintf( __( 'Send to %s', 'relocate' ), wp_parse_url( $r['remote_url'], PHP_URL_HOST ) ) ) . '</button></form>';
+			echo '<input type="hidden" name="action" value="relocate_send_settings"><button class="button button-primary">' . esc_html( sprintf( __( 'Send to %s', 'toypig-relocate' ), wp_parse_url( $r['remote_url'], PHP_URL_HOST ) ) ) . '</button></form>';
 		} else {
-			echo '<p class="description">' . esc_html__( 'Connect a site under Send changes to send settings to it directly.', 'relocate' ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'Connect a site under Send changes to send settings to it directly.', 'toypig-relocate' ) . '</p>';
 		}
-		echo '<h3>' . esc_html__( 'Import a settings file', 'relocate' ) . '</h3>';
+		echo '<h3>' . esc_html__( 'Import a settings file', 'toypig-relocate' ) . '</h3>';
 		echo '<form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'relocate_import_settings' );
-		echo '<input type="hidden" name="action" value="relocate_import_settings"><input type="file" name="settings_file" accept=".json,application/json" required> <button class="button">' . esc_html__( 'Import', 'relocate' ) . '</button></form>';
-		echo '<p class="description">' . esc_html__( 'Importing replaces the list of paths to ignore on this site.', 'relocate' ) . '</p></div>';
+		echo '<input type="hidden" name="action" value="relocate_import_settings"><input type="file" name="settings_file" accept=".json,application/json" required> <button class="button">' . esc_html__( 'Import', 'toypig-relocate' ) . '</button></form>';
+		echo '<p class="description">' . esc_html__( 'Importing replaces the list of paths to ignore on this site.', 'toypig-relocate' ) . '</p></div>';
 	}
 }

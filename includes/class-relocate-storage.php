@@ -215,6 +215,6 @@ class Relocate_Storage {
 		if ( isset( $wpdb->dbh ) && $wpdb->dbh instanceof mysqli ) {
 			return $wpdb->dbh;
 		}
-		throw new RuntimeException( esc_html__( 'Relocate needs WordPress to be connected to a MySQL or MariaDB database.', 'relocate' ) );
+		throw new RuntimeException( esc_html__( 'Relocate needs WordPress to be connected to a MySQL or MariaDB database.', 'toypig-relocate' ) );
 	}
 }

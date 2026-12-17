@@ -1,4 +1,4 @@
-# Relocate
+# ToyPig Relocate – Site Migration & Sync
 
 A WordPress plugin that copies a whole site to another host and then keeps pushing later changes from one site to the other.
 
@@ -70,9 +70,9 @@ wp relocate apply <change-file.zip>
 
 ## Releasing
 
-1. Bump the version in `relocate.php` (header and `RELOCATE_VERSION`) and the `Stable tag` in `readme.txt`, and add a changelog entry.
+1. Bump the version in `toypig-relocate.php` (header and `RELOCATE_VERSION`) and the `Stable tag` in `readme.txt`, and add a changelog entry.
 2. Commit, then tag and push: `git tag v0.1.0 && git push origin main --tags`.
-3. The Release workflow checks the versions match, builds `relocate-<version>.zip` with `git archive` and publishes a GitHub release.
+3. The Release workflow checks the versions match, builds `toypig-relocate-<version>.zip` with `git archive` and publishes a GitHub release.
 
 ## License
 

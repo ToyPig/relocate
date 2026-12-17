@@ -66,16 +66,16 @@ class Relocate_Receiver {
 
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $path ) ) {
-			throw new RuntimeException( esc_html__( 'The bundle could not be opened.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'The bundle could not be opened.', 'toypig-relocate' ) );
 		}
 		$bundle = json_decode( (string) $zip->getFromName( 'bundle.json' ), true );
 		if ( ! is_array( $bundle ) || ! isset( $bundle['format'] ) ) {
 			$zip->close();
-			throw new RuntimeException( esc_html__( 'This is not a Relocate change bundle.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'This is not a Relocate change bundle.', 'toypig-relocate' ) );
 		}
 		if ( (int) $bundle['format'] > Relocate_Changes::FORMAT ) {
 			$zip->close();
-			throw new RuntimeException( esc_html__( 'The bundle was made by a newer Relocate. Update the plugin on this site first.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'The bundle was made by a newer Relocate. Update the plugin on this site first.', 'toypig-relocate' ) );
 		}
 
 		$this->replacer = new Relocate_Search_Replace(
@@ -108,7 +108,7 @@ class Relocate_Receiver {
 		wp_cache_flush();
 
 		/* translators: %s: source site address */
-		array_unshift( $this->log, sprintf( __( 'Changes from %s applied.', 'relocate' ), $bundle['source_home'] ) );
+		array_unshift( $this->log, sprintf( __( 'Changes from %s applied.', 'toypig-relocate' ), $bundle['source_home'] ) );
 		return array(
 			'log'      => $this->log,
 			'warnings' => $this->warnings,
@@ -182,11 +182,11 @@ class Relocate_Receiver {
 
 		if ( $count || $deleted ) {
 			/* translators: 1: files written, 2: files deleted */
-			$this->log[] = sprintf( __( 'Files: %1$d written, %2$d deleted.', 'relocate' ), $count, $deleted );
+			$this->log[] = sprintf( __( 'Files: %1$d written, %2$d deleted.', 'toypig-relocate' ), $count, $deleted );
 		}
 		if ( $skipped ) {
 			/* translators: %s: list of files */
-			$this->warnings[] = sprintf( __( 'Left alone because a symbolic link is in the way: %s', 'relocate' ), implode( ', ', array_slice( $skipped, 0, 20 ) ) . ( count( $skipped ) > 20 ? ' …' : '' ) );
+			$this->warnings[] = sprintf( __( 'Left alone because a symbolic link is in the way: %s', 'toypig-relocate' ), implode( ', ', array_slice( $skipped, 0, 20 ) ) . ( count( $skipped ) > 20 ? ' …' : '' ) );
 		}
 	}
 
@@ -323,7 +323,7 @@ class Relocate_Receiver {
 		}
 
 		/* translators: 1: created count, 2: updated count */
-		$this->log[] = sprintf( __( 'Content: %1$d created, %2$d updated.', 'relocate' ), $created, $updated );
+		$this->log[] = sprintf( __( 'Content: %1$d created, %2$d updated.', 'toypig-relocate' ), $created, $updated );
 	}
 
 	/**
@@ -363,7 +363,7 @@ class Relocate_Receiver {
 		$id = $existing ? wp_update_post( wp_slash( $data ), true ) : wp_insert_post( wp_slash( $data ), true );
 		if ( is_wp_error( $id ) ) {
 			/* translators: 1: title, 2: error */
-			$this->warnings[] = sprintf( __( 'Could not save "%1$s": %2$s', 'relocate' ), $p['title'], $id->get_error_message() );
+			$this->warnings[] = sprintf( __( 'Could not save "%1$s": %2$s', 'toypig-relocate' ), $p['title'], $id->get_error_message() );
 			return 0;
 		}
 
@@ -519,10 +519,10 @@ class Relocate_Receiver {
 			}
 
 			/* translators: 1: menu name, 2: item count */
-			$this->log[] = sprintf( __( 'Menu "%1$s": %2$d items.', 'relocate' ), $m['name'], count( $item_map ) );
+			$this->log[] = sprintf( __( 'Menu "%1$s": %2$d items.', 'toypig-relocate' ), $m['name'], count( $item_map ) );
 			if ( $skipped ) {
 				/* translators: 1: count, 2: menu name */
-				$this->warnings[] = sprintf( __( '%1$d items in menu "%2$s" point at pages this site does not have yet; send those pages too.', 'relocate' ), $skipped, $m['name'] );
+				$this->warnings[] = sprintf( __( '%1$d items in menu "%2$s" point at pages this site does not have yet; send those pages too.', 'toypig-relocate' ), $skipped, $m['name'] );
 			}
 		}
 	}
@@ -541,7 +541,7 @@ class Relocate_Receiver {
 			if ( 'customizer' === $group ) {
 				if ( get_stylesheet() !== $bundle['stylesheet'] ) {
 					/* translators: %s: theme folder */
-					$this->warnings[] = sprintf( __( 'Customizer settings skipped: this site is not using the %s theme.', 'relocate' ), $bundle['stylesheet'] );
+					$this->warnings[] = sprintf( __( 'Customizer settings skipped: this site is not using the %s theme.', 'toypig-relocate' ), $bundle['stylesheet'] );
 					continue;
 				}
 				foreach ( $values as $key => $value ) {
@@ -559,7 +559,7 @@ class Relocate_Receiver {
 					$local = $ref ? $this->resolve( $ref ) : 0;
 					if ( $ref && ! $local ) {
 						/* translators: 1: setting, 2: page slug */
-						$this->warnings[] = sprintf( __( '%1$s not changed: this site has no "%2$s" yet; send that page too.', 'relocate' ), $key, $ref['slug'] );
+						$this->warnings[] = sprintf( __( '%1$s not changed: this site has no "%2$s" yet; send that page too.', 'toypig-relocate' ), $key, $ref['slug'] );
 						continue;
 					}
 					update_option( $key, $local );
@@ -567,7 +567,7 @@ class Relocate_Receiver {
 			}
 			$labels = Relocate_Changes::option_groups();
 			/* translators: %s: settings group */
-			$this->log[] = sprintf( __( 'Settings: %s.', 'relocate' ), isset( $labels[ $group ] ) ? $labels[ $group ] : $group );
+			$this->log[] = sprintf( __( 'Settings: %s.', 'toypig-relocate' ), isset( $labels[ $group ] ) ? $labels[ $group ] : $group );
 		}
 	}
 }

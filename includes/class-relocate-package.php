@@ -58,7 +58,7 @@ class Relocate_Package {
 		Relocate_Storage::long_job();
 
 		if ( ! class_exists( 'ZipArchive' ) ) {
-			throw new RuntimeException( esc_html__( 'The PHP zip extension is missing.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'The PHP zip extension is missing.', 'toypig-relocate' ) );
 		}
 
 		$id      = Relocate_Files::token( 6 );
@@ -96,7 +96,7 @@ class Relocate_Package {
 
 			$zip = new ZipArchive();
 			if ( true !== $zip->open( $zipfile, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
-				throw new RuntimeException( esc_html__( 'Could not create the archive file.', 'relocate' ) );
+				throw new RuntimeException( esc_html__( 'Could not create the archive file.', 'toypig-relocate' ) );
 			}
 			$bytes = Relocate_Files::add_map( $zip, $map );
 			if ( is_file( $config ) && is_readable( $config ) ) {
@@ -124,7 +124,7 @@ class Relocate_Package {
 			$zip->addFromString( 'relocate/manifest.json', wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			$zip->addFile( $sqlfile, 'relocate/database.sql' );
 			if ( ! $zip->close() ) {
-				throw new RuntimeException( esc_html__( 'Could not finish writing the archive (disk full?).', 'relocate' ) );
+				throw new RuntimeException( esc_html__( 'Could not finish writing the archive (disk full?).', 'toypig-relocate' ) );
 			}
 		} finally {
 			if ( file_exists( $sqlfile ) ) {
@@ -290,7 +290,7 @@ class Relocate_Package {
 			$template
 		);
 		if ( false === file_put_contents( $path, $out ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			throw new RuntimeException( esc_html__( 'Could not write the installer.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'Could not write the installer.', 'toypig-relocate' ) );
 		}
 	}
 
@@ -340,11 +340,11 @@ class Relocate_Package {
 	public static function send( $id, $part ) {
 		$package = self::get( $id );
 		if ( ! $package || ! in_array( $part, array( 'archive', 'installer' ), true ) ) {
-			wp_die( esc_html__( 'Package not found.', 'relocate' ), 404 );
+			wp_die( esc_html__( 'Package not found.', 'toypig-relocate' ), 404 );
 		}
 		$path = Relocate_Storage::path( $package[ $part ] );
 		if ( ! is_file( $path ) ) {
-			wp_die( esc_html__( 'The package file is missing.', 'relocate' ), 404 );
+			wp_die( esc_html__( 'The package file is missing.', 'toypig-relocate' ), 404 );
 		}
 		$filename = 'installer' === $part ? 'installer.php' : $package['archive'];
 		self::stream( $path, $filename, 'installer' === $part ? 'application/octet-stream' : 'application/zip' );

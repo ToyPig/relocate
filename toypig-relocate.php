@@ -1,13 +1,13 @@
 <?php
 /**
- * Plugin Name:       Relocate
+ * Plugin Name:       ToyPig Relocate – Site Migration & Sync
  * Description:       Duplicate a whole WordPress site into one archive plus a standalone installer, and push later changes (files, chosen pages, posts, menus and settings) from one site to another.
  * Version:           0.4.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Jordan Trainor
  * License:           GPL-2.0-or-later
- * Text Domain:       relocate
+ * Text Domain:       toypig-relocate
  *
  * @package Relocate
  */
