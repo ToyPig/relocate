@@ -27,11 +27,11 @@ class Relocate_Changes {
 	 */
 	public static function option_groups() {
 		return array(
-			'identity'   => __( 'Site title and tagline', 'relocate' ),
-			'reading'    => __( 'Homepage and posts page (Settings → Reading)', 'relocate' ),
-			'permalinks' => __( 'Permalink structure', 'relocate' ),
-			'customizer' => __( 'Customizer settings for the active theme (logo, footer details…)', 'relocate' ),
-			'site_icon'  => __( 'Site icon', 'relocate' ),
+			'identity'   => __( 'Site title and tagline', 'toypig-relocate' ),
+			'reading'    => __( 'Homepage and posts page (Settings → Reading)', 'toypig-relocate' ),
+			'permalinks' => __( 'Permalink structure', 'toypig-relocate' ),
+			'customizer' => __( 'Customizer settings for the active theme (logo, footer details…)', 'toypig-relocate' ),
+			'site_icon'  => __( 'Site icon', 'toypig-relocate' ),
 		);
 	}
 
@@ -45,7 +45,7 @@ class Relocate_Changes {
 		$active = array( get_stylesheet(), get_template() );
 		foreach ( wp_get_themes() as $slug => $theme ) {
 			/* translators: %s: theme name */
-			$areas[ 'themes/' . $slug ] = sprintf( __( 'Theme: %s', 'relocate' ), $theme->get( 'Name' ) ) . ( in_array( $slug, $active, true ) ? ' ' . __( '(active)', 'relocate' ) : '' );
+			$areas[ 'themes/' . $slug ] = sprintf( __( 'Theme: %s', 'toypig-relocate' ), $theme->get( 'Name' ) ) . ( in_array( $slug, $active, true ) ? ' ' . __( '(active)', 'toypig-relocate' ) : '' );
 		}
 		$self = dirname( plugin_basename( RELOCATE_FILE ) );
 		foreach ( (array) glob( Relocate_Paths::plugins_dir() . '/*', GLOB_ONLYDIR ) as $dir ) {
@@ -54,11 +54,11 @@ class Relocate_Changes {
 				continue; // Never overwrite the receiver while it runs.
 			}
 			/* translators: %s: plugin folder */
-			$areas[ 'plugins/' . $slug ] = sprintf( __( 'Plugin: %s', 'relocate' ), $slug );
+			$areas[ 'plugins/' . $slug ] = sprintf( __( 'Plugin: %s', 'toypig-relocate' ), $slug );
 		}
-		$areas['uploads'] = __( 'Media library files (uploads)', 'relocate' );
+		$areas['uploads'] = __( 'Media library files (uploads)', 'toypig-relocate' );
 		if ( is_dir( Relocate_Paths::mu_plugins_dir() ) ) {
-			$areas['mu-plugins'] = __( 'Must-use plugins', 'relocate' );
+			$areas['mu-plugins'] = __( 'Must-use plugins', 'toypig-relocate' );
 		}
 		return $areas;
 	}
@@ -365,7 +365,7 @@ class Relocate_Changes {
 		$path = Relocate_Storage::path( 'changes_' . gmdate( 'Ymd-His' ) . '_' . Relocate_Files::token( 4 ) . '.zip' );
 		$zip  = new ZipArchive();
 		if ( true !== $zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
-			throw new RuntimeException( esc_html__( 'Could not create the bundle file.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'Could not create the bundle file.', 'toypig-relocate' ) );
 		}
 		$zip->addFromString( 'bundle.json', wp_json_encode( $bundle, JSON_UNESCAPED_SLASHES ) );
 		$map = array();
@@ -377,7 +377,7 @@ class Relocate_Changes {
 		}
 		Relocate_Files::add_map( $zip, $map );
 		if ( ! $zip->close() ) {
-			throw new RuntimeException( esc_html__( 'Could not finish writing the bundle.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'Could not finish writing the bundle.', 'toypig-relocate' ) );
 		}
 
 		return array(

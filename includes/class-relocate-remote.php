@@ -113,21 +113,21 @@ class Relocate_Remote {
 	public static function verify( WP_REST_Request $request ) {
 		$s = self::settings();
 		if ( ! $s['receive_enabled'] || ! $s['receive_key'] ) {
-			return new WP_Error( 'relocate_off', __( 'Receiving changes is turned off on this site.', 'relocate' ), array( 'status' => 403 ) );
+			return new WP_Error( 'relocate_off', __( 'Receiving changes is turned off on this site.', 'toypig-relocate' ), array( 'status' => 403 ) );
 		}
 		$time = (string) $request->get_header( 'x_relocate_time' );
 		$sig  = (string) $request->get_header( 'x_relocate_signature' );
 		if ( ! ctype_digit( $time ) || abs( time() - (int) $time ) > self::MAX_SKEW ) {
-			return new WP_Error( 'relocate_time', __( 'Request too old or clocks out of sync.', 'relocate' ), array( 'status' => 401 ) );
+			return new WP_Error( 'relocate_time', __( 'Request too old or clocks out of sync.', 'toypig-relocate' ), array( 'status' => 401 ) );
 		}
 		$expected = hash_hmac( 'sha256', self::signing_string( $request->get_route(), $time, $request->get_body() ), $s['receive_key'] );
 		if ( ! hash_equals( $expected, $sig ) ) {
-			return new WP_Error( 'relocate_signature', __( 'The connection key does not match.', 'relocate' ), array( 'status' => 401 ) );
+			return new WP_Error( 'relocate_signature', __( 'The connection key does not match.', 'toypig-relocate' ), array( 'status' => 401 ) );
 		}
 		// Each signature works once.
 		$seen = 'relocate_sig_' . substr( $sig, 0, 40 );
 		if ( get_transient( $seen ) ) {
-			return new WP_Error( 'relocate_replay', __( 'This request was already used.', 'relocate' ), array( 'status' => 401 ) );
+			return new WP_Error( 'relocate_replay', __( 'This request was already used.', 'toypig-relocate' ), array( 'status' => 401 ) );
 		}
 		set_transient( $seen, 1, self::MAX_SKEW * 2 );
 		return true;
@@ -194,7 +194,7 @@ class Relocate_Remote {
 	public static function call( $endpoint, $body = '' ) {
 		$s = self::settings();
 		if ( ! $s['remote_url'] || ! $s['remote_key'] ) {
-			throw new RuntimeException( esc_html__( 'Add the other site\'s address and connection key first.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'Add the other site\'s address and connection key first.', 'toypig-relocate' ) );
 		}
 		$route = '/' . self::NAMESPACE . '/' . $endpoint;
 		$base  = untrailingslashit( $s['remote_url'] );
@@ -229,7 +229,7 @@ class Relocate_Remote {
 			}
 		}
 		/* translators: %s: error */
-		throw new RuntimeException( sprintf( esc_html__( 'The other site said: %s', 'relocate' ), esc_html( $last ) ) );
+		throw new RuntimeException( sprintf( esc_html__( 'The other site said: %s', 'toypig-relocate' ), esc_html( $last ) ) );
 	}
 
 	/**

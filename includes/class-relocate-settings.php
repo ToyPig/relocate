@@ -124,10 +124,10 @@ class Relocate_Settings {
 	 */
 	public static function import( $data ) {
 		if ( ! is_array( $data ) || ( $data['plugin'] ?? '' ) !== 'relocate' || ( $data['type'] ?? '' ) !== 'settings' || ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
-			throw new RuntimeException( esc_html__( 'This is not a Relocate settings file.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'This is not a Relocate settings file.', 'toypig-relocate' ) );
 		}
 		if ( (int) ( $data['format'] ?? 0 ) > 1 ) {
-			throw new RuntimeException( esc_html__( 'The settings were exported by a newer Relocate. Update the plugin on this site first.', 'relocate' ) );
+			throw new RuntimeException( esc_html__( 'The settings were exported by a newer Relocate. Update the plugin on this site first.', 'toypig-relocate' ) );
 		}
 		$changes = array();
 		if ( isset( $data['settings']['excludes'] ) ) {

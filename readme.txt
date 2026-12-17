@@ -1,4 +1,4 @@
-=== Relocate ===
+=== ToyPig Relocate – Site Migration & Sync ===
 Contributors: jordantrainor
 Tags: migration, duplicate, staging, deploy, backup
 Requires at least: 6.0
@@ -12,7 +12,7 @@ Copy a whole WordPress site to a new host with a standalone installer, then push
 
 == Description ==
 
-Relocate does two jobs.
+ToyPig Relocate does two jobs.
 
 **Full copy.** Pack every file and the whole database into one archive plus a standalone `installer.php`. Upload both to the new host, open the installer, enter the install key and database details, and the site is rebuilt there. Addresses and folder paths are replaced everywhere, including inside serialized and JSON data, and a failed import leaves the database as it was.
 
@@ -26,7 +26,7 @@ WP-CLI commands are included: `wp relocate package`, `list`, `changes` and `appl
 
 = Connecting two sites =
 
-Relocate never contacts any outside service. When you connect a second site and press Test connection, Send settings or Push changes, it sends a signed request to the address you entered, and only to that address. A push carries the files, posts, menus and settings you picked. Receiving is off until you turn it on, and each site checks every request against the connection key you shared between them.
+ToyPig Relocate never contacts any outside service. When you connect a second site and press Test connection, Send settings or Push changes, it sends a signed request to the address you entered, and only to that address. A push carries the files, posts, menus and settings you picked. Receiving is off until you turn it on, and each site checks every request against the connection key you shared between them.
 
 Packages, change files and other working files are kept in a private, randomly named folder inside your uploads folder.
 
@@ -34,7 +34,7 @@ Source code and development: [github.com/ToyPig/relocate](https://github.com/Toy
 
 == Installation ==
 
-1. In WordPress, go to Plugins → Add New, search for Relocate, then install and activate it.
+1. In WordPress, go to Plugins → Add New, search for ToyPig Relocate, then install and activate it.
 2. Open Tools → Relocate.
 
 == Frequently Asked Questions ==
@@ -54,6 +54,7 @@ No. Packages contain the full database, including password hashes. Delete old pa
 == Changelog ==
 
 = 0.4.0 =
+* Changed: renamed to ToyPig Relocate – Site Migration & Sync (slug `toypig-relocate`).
 * Security: packages no longer contain the site's authentication keys and salts (from wp-config.php or the database) or users' login sessions.
 * Security: the installer checks a form token on every request, sanitizes and validates all input, and only lifts the time limit while installing.
 * Security: extracting files never follows symbolic links out of the target folder.
