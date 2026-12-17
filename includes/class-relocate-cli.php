@@ -13,28 +13,16 @@ defined( 'ABSPATH' ) || exit;
 class Relocate_CLI {
 
 	/**
-	 * Builds a full package (archive + installer.php).
+	 * Builds a full package (archive + installer).
 	 *
-	 * ## OPTIONS
-	 *
-	 * [--dir=<dir>]
-	 * : Also copy the archive and installer.php into this folder.
-	 *
-	 * @param array $args       Args.
-	 * @param array $assoc_args Options.
+	 * Both files stay in Relocate's private storage folder. Download them from
+	 * Tools → Relocate.
 	 */
-	public function package( $args, $assoc_args ) {
+	public function package() {
 		$p = Relocate_Package::build();
 		WP_CLI::log( sprintf( 'Archive:     %s (%s)', Relocate_Storage::path( $p['archive'] ), size_format( $p['size'] ) ) );
 		WP_CLI::log( sprintf( 'Installer:   %s', Relocate_Storage::path( $p['installer'] ) ) );
 		WP_CLI::log( sprintf( 'Install key: %s', $p['key'] ) );
-		if ( ! empty( $assoc_args['dir'] ) ) {
-			$dir = rtrim( $assoc_args['dir'], '/' );
-			wp_mkdir_p( $dir );
-			copy( Relocate_Storage::path( $p['archive'] ), $dir . '/' . $p['archive'] );
-			copy( Relocate_Storage::path( $p['installer'] ), $dir . '/installer.php' );
-			WP_CLI::log( 'Copied to ' . $dir );
-		}
 		WP_CLI::success( 'Package built.' );
 	}
 

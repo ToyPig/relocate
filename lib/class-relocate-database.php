@@ -71,11 +71,12 @@ if ( ! class_exists( 'Relocate_Database' ) ) :
 		 * Writes a dump of the given tables.
 		 *
 		 * @param string   $file   Target file.
-		 * @param string[] $tables Tables.
+		 * @param string[]             $tables Tables.
+		 * @param array<string,string> $where  Optional table => SQL condition for the rows to keep (built by the caller, never from input).
 		 * @return array<string,int> Rows per table.
 		 * @throws RuntimeException On failure.
 		 */
-		public function dump( $file, array $tables ) {
+		public function dump( $file, array $tables, array $where = array() ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 			$fh = fopen( $file, 'wb' );
 			if ( ! $fh ) {
@@ -102,7 +103,7 @@ if ( ! class_exists( 'Relocate_Database' ) ) :
 				$this->write( $fh, "DROP TABLE IF EXISTS {$t};\n" );
 				$this->write( $fh, $row[1] . ";\n" );
 
-				$counts[ $table ] = $this->dump_rows( $fh, $table );
+				$counts[ $table ] = $this->dump_rows( $fh, $table, isset( $where[ $table ] ) ? $where[ $table ] : '' );
 			}
 
 			$this->write( $fh, "\nSET FOREIGN_KEY_CHECKS = 1;\n" );
@@ -115,12 +116,13 @@ if ( ! class_exists( 'Relocate_Database' ) ) :
 		 *
 		 * @param resource $fh    File.
 		 * @param string   $table Table.
+		 * @param string   $where Optional SQL condition for the rows to keep.
 		 * @return int Rows.
 		 * @throws RuntimeException On failure.
 		 */
-		private function dump_rows( $fh, $table ) {
+		private function dump_rows( $fh, $table, $where = '' ) {
 			$t      = self::ident( $table );
-			$result = $this->db->query( "SELECT * FROM {$t}", MYSQLI_USE_RESULT );
+			$result = $this->db->query( "SELECT * FROM {$t}" . ( '' !== $where ? " WHERE {$where}" : '' ), MYSQLI_USE_RESULT );
 			if ( ! $result ) {
 				throw new RuntimeException( esc_html( 'Cannot read rows of ' . $table . ': ' . $this->db->error ) );
 			}

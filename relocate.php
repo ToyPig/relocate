@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Relocate
  * Description:       Duplicate a whole WordPress site into one archive plus a standalone installer, and push later changes (files, chosen pages, posts, menus and settings) from one site to another.
- * Version:           0.3.2
+ * Version:           0.4.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Jordan Trainor
@@ -14,20 +14,21 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'RELOCATE_VERSION', '0.3.2' );
+define( 'RELOCATE_VERSION', '0.4.0' );
 define( 'RELOCATE_FILE', __FILE__ );
-define( 'RELOCATE_DIR', __DIR__ );
+define( 'RELOCATE_DIR', untrailingslashit( plugin_dir_path( __FILE__ ) ) );
 
-require_once __DIR__ . '/lib/class-relocate-search-replace.php';
-require_once __DIR__ . '/lib/class-relocate-database.php';
-require_once __DIR__ . '/lib/class-relocate-files.php';
-require_once __DIR__ . '/includes/class-relocate-storage.php';
-require_once __DIR__ . '/includes/class-relocate-settings.php';
-require_once __DIR__ . '/includes/class-relocate-package.php';
-require_once __DIR__ . '/includes/class-relocate-changes.php';
-require_once __DIR__ . '/includes/class-relocate-receiver.php';
-require_once __DIR__ . '/includes/class-relocate-remote.php';
-require_once __DIR__ . '/includes/class-relocate-admin.php';
+require_once RELOCATE_DIR . '/lib/class-relocate-search-replace.php';
+require_once RELOCATE_DIR . '/lib/class-relocate-database.php';
+require_once RELOCATE_DIR . '/lib/class-relocate-files.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-paths.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-storage.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-settings.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-package.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-changes.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-receiver.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-remote.php';
+require_once RELOCATE_DIR . '/includes/class-relocate-admin.php';
 
 add_action(
 	'plugins_loaded',
@@ -41,6 +42,6 @@ add_action(
 );
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
-	require_once __DIR__ . '/includes/class-relocate-cli.php';
+	require_once RELOCATE_DIR . '/includes/class-relocate-cli.php';
 	WP_CLI::add_command( 'relocate', 'Relocate_CLI' );
 }

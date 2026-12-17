@@ -70,25 +70,40 @@ class Relocate_Package {
 		$key     = self::install_key();
 
 		try {
-			// Database.
+			// Database. Leave out secrets that only mean something on this site:
+			// keys and salts WordPress keeps in the options table when wp-config.php
+			// has none, and users' session tokens.
 			$db     = new Relocate_Database( Relocate_Storage::mysqli() );
 			$tables = $db->tables( $wpdb->prefix );
-			$rows   = $db->dump( $sqlfile, $tables );
+			$rows   = $db->dump( $sqlfile, $tables, self::dump_filters( $wpdb->prefix ) );
 
 			// Files.
-			$root  = untrailingslashit( ABSPATH );
-			$files = Relocate_Files::walk( $root, Relocate_Storage::excludes() );
+			$layout = self::layout();
+			$map    = array();
+			$count  = 0;
+			foreach ( $layout['roots'] as $root ) {
+				foreach ( Relocate_Files::walk( $root['dir'], array_merge( Relocate_Storage::excludes_within( $root['dir'] ), $root['skip'] ) ) as $rel ) {
+					$map[ 'files/' . ( '' === $root['zip'] ? '' : $root['zip'] . '/' ) . $rel ] = $root['dir'] . '/' . $rel;
+				}
+			}
+			// wp-config.php goes in separately, without its keys and salts.
+			$config = Relocate_Paths::wp_root() . '/wp-config.php';
+			unset( $map['files/wp-config.php'] );
+			if ( ! is_file( $config ) && is_file( dirname( Relocate_Paths::wp_root() ) . '/wp-config.php' ) && ! is_file( dirname( Relocate_Paths::wp_root() ) . '/wp-settings.php' ) ) {
+				$config = dirname( Relocate_Paths::wp_root() ) . '/wp-config.php'; // It may live one folder above WordPress.
+			}
+			$count = count( $map );
 
 			$zip = new ZipArchive();
 			if ( true !== $zip->open( $zipfile, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
 				throw new RuntimeException( esc_html__( 'Could not create the archive file.', 'relocate' ) );
 			}
-			$bytes = Relocate_Files::add_to_zip( $zip, $root, $files, 'files/' );
-
-			// wp-config.php may live one folder above WordPress.
-			if ( ! in_array( 'wp-config.php', $files, true ) && is_file( dirname( $root ) . '/wp-config.php' ) && ! is_file( dirname( $root ) . '/wp-settings.php' ) ) {
-				$zip->addFile( dirname( $root ) . '/wp-config.php', 'files/wp-config.php' );
+			$bytes = Relocate_Files::add_map( $zip, $map );
+			if ( is_file( $config ) && is_readable( $config ) ) {
+				$zip->addFromString( 'files/wp-config.php', self::scrub_config( (string) file_get_contents( $config ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+				++$count;
 			}
+			$files = $count;
 
 			$manifest = array(
 				'plugin_version' => RELOCATE_VERSION,
@@ -96,13 +111,15 @@ class Relocate_Package {
 				'site_name'      => get_bloginfo( 'name' ),
 				'home'           => home_url(),
 				'siteurl'        => site_url(),
-				'abspath'        => wp_normalize_path( $root ),
+				'abspath'        => Relocate_Paths::wp_root(),
+				'moved_in'       => $layout['moved_in'],
+				'content_zip'    => $layout['content_zip'],
 				'table_prefix'   => $wpdb->prefix,
 				'wp_version'     => get_bloginfo( 'version' ),
 				'php_version'    => PHP_VERSION,
 				'db_charset'     => $wpdb->charset,
 				'tables'         => $rows,
-				'file_count'     => count( $files ),
+				'file_count'     => $files,
 			);
 			$zip->addFromString( 'relocate/manifest.json', wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			$zip->addFile( $sqlfile, 'relocate/database.sql' );
@@ -136,7 +153,7 @@ class Relocate_Package {
 			'installer' => $installer,
 			'key'       => $key,
 			'size'      => filesize( $zipfile ),
-			'files'     => count( $files ),
+			'files'     => $files,
 			'raw_bytes' => $bytes,
 			'tables'    => count( $tables ),
 		);
@@ -150,6 +167,107 @@ class Relocate_Package {
 		Relocate_Changes::record_baseline();
 
 		return $record;
+	}
+
+	/**
+	 * Folders that make up the site, and where each goes in the archive.
+	 *
+	 * The WordPress folder is archived as it is. The content, plugins,
+	 * must-use plugins, themes and uploads folders are found through
+	 * WordPress; any that live outside the WordPress folder are archived
+	 * at their usual place inside it, and listed in "moved_in" so the
+	 * installer can point the new site at them.
+	 *
+	 * @return array{roots:array<int,array{dir:string,zip:string,skip:string[]}>,moved_in:string[],content_zip:string}
+	 */
+	public static function layout() {
+		$wp_root     = Relocate_Paths::wp_root();
+		$content     = Relocate_Paths::content_dir();
+		$content_rel = Relocate_Storage::rel( $content );
+		$content_zip = '' !== $content_rel ? $content_rel : 'wp-content';
+
+		$roots   = array(
+			array(
+				'dir'  => $wp_root,
+				'zip'  => '',
+				'skip' => array(),
+			),
+		);
+		$covered = array( $wp_root );
+		$moved   = array();
+		$areas   = array(
+			'content'    => array( $content, $content_zip ),
+			'plugins'    => array( Relocate_Paths::plugins_dir(), $content_zip . '/plugins' ),
+			'mu-plugins' => array( Relocate_Paths::mu_plugins_dir(), $content_zip . '/mu-plugins' ),
+			'themes'     => array( untrailingslashit( wp_normalize_path( get_theme_root() ) ), $content_zip . '/themes' ),
+			'uploads'    => array( Relocate_Paths::uploads_dir(), $content_zip . '/uploads' ),
+		);
+		foreach ( $areas as $key => $area ) {
+			list( $dir, $zip ) = $area;
+			if ( ! is_dir( $dir ) ) {
+				continue;
+			}
+			$inside = false;
+			foreach ( $covered as $done ) {
+				if ( Relocate_Paths::is_within( $dir, $done ) ) {
+					$inside = true;
+					break;
+				}
+			}
+			if ( $inside ) {
+				continue;
+			}
+			// Don't also pack an unused folder of the same name inside the WordPress folder.
+			$roots[0]['skip'][] = $zip;
+			$roots[]            = array(
+				'dir'  => $dir,
+				'zip'  => $zip,
+				'skip' => array(),
+			);
+			$covered[]          = $dir;
+			$moved[]            = $key;
+		}
+		return array(
+			'roots'       => $roots,
+			'moved_in'    => $moved,
+			'content_zip' => $content_zip,
+		);
+	}
+
+	/**
+	 * Rows left out of the database dump.
+	 *
+	 * @param string $prefix Table prefix.
+	 * @return array<string,string> Table => SQL condition for rows to keep.
+	 */
+	public static function dump_filters( $prefix ) {
+		$names = array( 'secret_key' );
+		foreach ( array( 'auth', 'secure_auth', 'logged_in', 'nonce' ) as $scheme ) {
+			$names[] = $scheme . '_key';
+			$names[] = $scheme . '_salt';
+		}
+		return array(
+			$prefix . 'options'  => "option_name NOT IN ('" . implode( "','", $names ) . "')",
+			$prefix . 'usermeta' => "meta_key <> 'session_tokens'",
+		);
+	}
+
+	/**
+	 * A copy of wp-config.php without its authentication keys and salts.
+	 *
+	 * The values are replaced with the placeholder from wp-config-sample.php.
+	 * The installer writes fresh ones on the new site.
+	 *
+	 * @param string $config wp-config.php contents.
+	 * @return string
+	 */
+	public static function scrub_config( $config ) {
+		$names = 'AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|AUTH_SALT|SECURE_AUTH_SALT|LOGGED_IN_SALT|NONCE_SALT|WP_CACHE_KEY_SALT';
+		return (string) preg_replace(
+			'/define\(\s*([\'"])(' . $names . ')\1\s*,\s*(?:([\'"]).*?(?<!\\\\)\3|[^;]*?)\s*\)\s*;/s',
+			"define( '$2', 'put your unique phrase here' );",
+			$config
+		);
 	}
 
 	/**

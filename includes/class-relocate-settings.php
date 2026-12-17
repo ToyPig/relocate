@@ -56,9 +56,10 @@ class Relocate_Settings {
 	}
 
 	/**
-	 * Cleans a list of paths: one per line or an array, relative to the WordPress folder.
+	 * Cleans a list of paths: one per line or an array. Each is relative to
+	 * the WordPress folder, or a full path for folders outside it.
 	 *
-	 * Lines starting with # are ignored. Paths that climb out of the folder are dropped.
+	 * Lines starting with # are ignored. Paths with ".." parts are dropped.
 	 *
 	 * @param string|string[] $raw Paths.
 	 * @return string[]
@@ -71,13 +72,26 @@ class Relocate_Settings {
 			if ( '' === $path || '#' === $path[0] ) {
 				continue;
 			}
-			$path = trim( preg_replace( '#/+#', '/', $path ), '/' );
-			if ( '' === $path || preg_match( '#(^|/)\.\.?(/|$)#', $path ) || false !== strpos( $path, ':' ) ) {
+			$path     = preg_replace( '#/+#', '/', $path );
+			$absolute = self::is_absolute( $path );
+			$check    = $absolute ? preg_replace( '#^([a-zA-Z]:)?/#', '', $path ) : $path;
+			$check    = trim( $check, '/' );
+			if ( '' === $check || preg_match( '#(^|/)\.\.?(/|$)#', $check ) || false !== strpos( $check, ':' ) ) {
 				continue;
 			}
-			$out[] = $path;
+			$out[] = $absolute ? untrailingslashit( $path ) : $check;
 		}
 		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Whether a cleaned path is a full path rather than relative to the WordPress folder.
+	 *
+	 * @param string $path Path with forward slashes.
+	 * @return bool
+	 */
+	public static function is_absolute( $path ) {
+		return (bool) preg_match( '#^([a-zA-Z]:)?/#', (string) $path );
 	}
 
 	/**

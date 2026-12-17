@@ -24,9 +24,11 @@ What the installer does:
 - replaces the old address and folder path with the new ones everywhere, including inside serialized and JSON data (PHP objects keep their class and private/protected properties),
 - supports a different table prefix (and fixes the user role keys that depend on it),
 - swaps MySQL 8 collations for ones MariaDB hosts know,
-- writes `wp-config.php` with the new database details, fresh security keys, `WP_ENVIRONMENT_TYPE` (production by default) and `WP_DEBUG` off.
+- writes `wp-config.php` with the new database details, fresh security keys (the package never holds the old keys and salts, or users' login sessions), `WP_ENVIRONMENT_TYPE` (production by default) and `WP_DEBUG` off.
 
-Left out of packages: `.git`, `node_modules`, `wp-content/cache`, `wp-content/upgrade`, `debug.log` and Relocate's own storage. Add your own under **Settings** (see below) or with the `relocate_excludes` filter.
+Plugins, themes, must-use plugins and uploads are found where WordPress says they are. Any that live outside the WordPress folder are packed at their usual place inside it, and the installer points the new site there.
+
+Left out of packages: `.git`, `node_modules`, the content folder's `cache`, `upgrade` and `debug.log`, and Relocate's own storage. Add your own under **Settings** (see below) or with the `relocate_exclude_paths` filter (full paths).
 
 ## 2. Send changes (after the first move)
 
@@ -46,14 +48,14 @@ Two ways to deliver:
 
 ## 3. Settings
 
-**Tools → Relocate → Settings** holds a list of folders and files to ignore, one per line, relative to the WordPress folder (for example `wp-content/uploads/big-videos`). A folder covers everything inside it. Ignored paths are left out of full packages and change files, and a site never writes or deletes anything on its own list when it receives changes.
+**Tools → Relocate → Settings** holds a list of folders and files to ignore, one per line, relative to the WordPress folder (for example `wp-content/uploads/big-videos`), or as full paths for folders outside it. A folder covers everything inside it. Ignored paths are left out of full packages and change files, and a site never writes or deletes anything on its own list when it receives changes.
 
 To use the same list on another site, **Export settings file** and import it there, or press **Send to …** to send it to the connected site. Connection addresses and keys are never included.
 
 ## WP-CLI
 
 ```
-wp relocate package [--dir=<folder>]      # build a full package
+wp relocate package                       # build a full package
 wp relocate list
 wp relocate changes --areas=themes/my-theme,uploads --posts=12,15 --menus=3 --options=identity,customizer [--push]
 wp relocate apply <change-file.zip>

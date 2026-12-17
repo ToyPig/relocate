@@ -4,7 +4,7 @@ Tags: migration, duplicate, staging, deploy, backup
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.3.2
+Stable tag: 0.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,14 @@ Everything runs in one request, so very large sites may hit the host's time limi
 No. Packages contain the full database, including password hashes. Delete old packages, and always delete the installer files after a move.
 
 == Changelog ==
+
+= 0.4.0 =
+* Security: packages no longer contain the site's authentication keys and salts (from wp-config.php or the database) or users' login sessions.
+* Security: the installer checks a form token on every request, sanitizes and validates all input, and only lifts the time limit while installing.
+* Security: extracting files never follows symbolic links out of the target folder.
+* Changed: plugins, themes, must-use plugins and uploads are found where WordPress reports them, including outside the WordPress or content folder.
+* Changed: `wp relocate package` no longer takes `--dir`; packages stay in the private storage folder.
+* Changed: the `relocate_excludes` filter is now `relocate_exclude_paths` and takes full paths.
 
 = 0.3.2 =
 * Changed: explained why long-running jobs lift the PHP time limit, so Plugin Check no longer flags it.
