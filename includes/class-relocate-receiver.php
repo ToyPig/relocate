@@ -79,7 +79,7 @@ class Relocate_Receiver {
 		}
 
 		$this->replacer = new Relocate_Search_Replace(
-			Relocate_Search_Replace::build_pairs( $bundle['source_home'], home_url(), $bundle['source_abspath'], wp_normalize_path( untrailingslashit( ABSPATH ) ) )
+			Relocate_Search_Replace::build_pairs( $bundle['source_home'], home_url(), $bundle['source_abspath'], Relocate_Paths::wp_root() )
 		);
 
 		// Content is trusted (signed or uploaded by an admin): keep it as sent.
@@ -122,32 +122,61 @@ class Relocate_Receiver {
 	 * @param array      $bundle Bundle data.
 	 */
 	private function apply_files( ZipArchive $zip, array $bundle ) {
-		$self    = 'plugins/' . basename( RELOCATE_DIR ) . '/';
-		$allowed = array_flip( isset( $bundle['files'] ) ? $bundle['files'] : array() );
-		$count   = Relocate_Files::extract(
-			$zip,
-			WP_CONTENT_DIR,
-			function ( $entry ) use ( $self, $allowed ) {
-				if ( 0 !== strpos( $entry, 'files/' ) ) {
-					return null;
-				}
-				$rel = substr( $entry, 6 );
-				if ( ! isset( $allowed[ $rel ] ) || 0 === strpos( $rel, $self ) || Relocate_Storage::is_storage( $rel ) || Relocate_Storage::is_excluded( Relocate_Storage::content_rel() . '/' . $rel ) ) {
-					return null;
-				}
-				return $rel;
+		$self    = dirname( plugin_basename( RELOCATE_FILE ) );
+		$listed  = isset( $bundle['files'] ) ? (array) $bundle['files'] : array();
+		$by_area = array();
+		foreach ( $listed as $rel ) {
+			$split = Relocate_Paths::split( $rel );
+			if ( $split && '' !== $split[1] && ! self::is_protected( $split[0], $split[1], $self ) ) {
+				$by_area[ $split[0] ][ $split[1] ] = true;
 			}
-		);
+		}
 
-		$deleted = 0;
-		foreach ( isset( $bundle['deleted'] ) ? $bundle['deleted'] : array() as $rel ) {
-			if ( ! Relocate_Files::safe_entry( $rel ) || 0 === strpos( $rel, $self ) || Relocate_Storage::is_storage( $rel ) || ! preg_match( '#^(themes|plugins|uploads|mu-plugins)/#', $rel ) || Relocate_Storage::is_excluded( Relocate_Storage::content_rel() . '/' . $rel ) ) {
+		// Each area is written to the folder WordPress reports for it on this site.
+		$count   = 0;
+		$skipped = array();
+		foreach ( $by_area as $area => $allowed ) {
+			$dest = Relocate_Paths::area_dir( $area );
+			if ( '' === $dest ) {
 				continue;
 			}
-			$path = WP_CONTENT_DIR . '/' . $rel;
-			if ( is_file( $path ) ) {
+			$prefix  = 'files/' . $area . '/';
+			$count  += Relocate_Files::extract(
+				$zip,
+				$dest,
+				function ( $entry ) use ( $prefix, $allowed, $dest ) {
+					if ( 0 !== strpos( $entry, $prefix ) ) {
+						return null;
+					}
+					$inner = substr( $entry, strlen( $prefix ) );
+					if ( ! isset( $allowed[ $inner ] ) || Relocate_Storage::is_storage( $inner ) || Relocate_Storage::is_excluded( $dest . '/' . $inner ) ) {
+						return null;
+					}
+					return $inner;
+				},
+				$area_skipped
+			);
+			foreach ( $area_skipped as $inner ) {
+				$skipped[] = $area . '/' . $inner;
+			}
+		}
+
+		$deleted = 0;
+		foreach ( isset( $bundle['deleted'] ) ? (array) $bundle['deleted'] : array() as $rel ) {
+			$split = Relocate_Paths::split( $rel );
+			if ( ! $split || '' === $split[1] || self::is_protected( $split[0], $split[1], $self ) ) {
+				continue;
+			}
+			$root = Relocate_Paths::area_dir( $split[0] );
+			$path = $root . '/' . $split[1];
+			if ( '' === $root || Relocate_Storage::is_excluded( $path ) ) {
+				continue;
+			}
+			if ( Relocate_Files::is_safe_file( $path, $root ) ) {
 				wp_delete_file( $path );
 				++$deleted;
+			} elseif ( is_link( $path ) ) {
+				$skipped[] = $rel;
 			}
 		}
 
@@ -155,6 +184,23 @@ class Relocate_Receiver {
 			/* translators: 1: files written, 2: files deleted */
 			$this->log[] = sprintf( __( 'Files: %1$d written, %2$d deleted.', 'relocate' ), $count, $deleted );
 		}
+		if ( $skipped ) {
+			/* translators: %s: list of files */
+			$this->warnings[] = sprintf( __( 'Left alone because a symbolic link is in the way: %s', 'relocate' ), implode( ', ', array_slice( $skipped, 0, 20 ) ) . ( count( $skipped ) > 20 ? ' …' : '' ) );
+		}
+	}
+
+	/**
+	 * Whether a file must never be written or deleted by a bundle.
+	 *
+	 * @param string $area  Area.
+	 * @param string $inner Path inside the area.
+	 * @param string $self  This plugin's folder name.
+	 * @return bool
+	 */
+	private static function is_protected( $area, $inner, $self ) {
+		// Never overwrite the receiver while it runs.
+		return ( 'plugins' === $area && 0 === strpos( $inner . '/', $self . '/' ) ) || Relocate_Storage::is_storage( $inner );
 	}
 
 	/**

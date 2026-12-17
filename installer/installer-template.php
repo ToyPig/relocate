@@ -17,8 +17,6 @@ defined( 'ABSPATH' ) || exit; // Stripped from the generated installer.
 
 error_reporting( E_ALL & ~E_DEPRECATED & ~E_NOTICE );
 ini_set( 'display_errors', '0' );
-@set_time_limit( 0 );
-@ignore_user_abort( true );
 if ( function_exists( 'mysqli_report' ) ) {
 	mysqli_report( MYSQLI_REPORT_OFF );
 }
@@ -48,6 +46,15 @@ final class Relocate_Installer {
 	/** @var string[] */
 	private $log = array();
 
+	/** @var string Form token for this browser, also kept in a cookie. */
+	private $csrf = '';
+
+	/** Name of the cookie that holds the form token. */
+	const CSRF_COOKIE = 'relocate_installer_token';
+
+	/** Environment types the form offers. */
+	const ENVIRONMENTS = array( 'production', 'staging', 'development', 'local' );
+
 	public function __construct( array $config ) {
 		$this->config = $config;
 		$this->dir    = str_replace( '\\', '/', __DIR__ );
@@ -58,15 +65,22 @@ final class Relocate_Installer {
 		header( 'X-Robots-Tag: noindex, nofollow' );
 		header( 'Cache-Control: no-store' );
 
-		$action = isset( $_POST['relocate_action'] ) ? (string) $_POST['relocate_action'] : '';
+		$this->csrf = $this->csrf_token();
+
+		$action = $this->post_key( 'relocate_action' );
 		$errors = $this->environment_errors();
+
+		if ( in_array( $action, array( 'install', 'cleanup' ), true ) && ! $this->check_csrf() ) {
+			$errors[] = 'This form has expired or was not sent from this page. Try again.';
+			$action   = '';
+		}
 
 		if ( 'install' === $action && ! $errors ) {
 			if ( ! $this->check_key() ) {
 				$errors[] = 'The install key is not right. You can see it on the Relocate screen where you built the package.';
 			} else {
 				try {
-					$result = $this->install( $_POST );
+					$result = $this->install( $this->read_form() );
 					$this->page( 'Done', $this->done_html( $result ) );
 					return;
 				} catch ( Throwable $e ) {
@@ -87,8 +101,167 @@ final class Relocate_Installer {
 
 	/* ------------------------------------------------------------------ */
 
+	/* Request input. WordPress is not loaded here, so these do the job of its sanitize_* helpers. */
+
+	/**
+	 * Raw string from the posted form, or '' when missing or not a string.
+	 */
+	private function post_raw( $name ) {
+		return ( isset( $_POST[ $name ] ) && is_string( $_POST[ $name ] ) ) ? $_POST[ $name ] : '';
+	}
+
+	/**
+	 * Single-line plain text: no tags, control characters or line breaks.
+	 */
+	private function clean_text( $value ) {
+		$value = strip_tags( (string) $value );
+		$value = preg_replace( '/[\x00-\x1F\x7F]+/u', ' ', $value );
+		if ( null === $value ) {
+			return ''; // Not valid UTF-8.
+		}
+		return trim( preg_replace( '/ {2,}/', ' ', $value ) );
+	}
+
+	private function post_text( $name, $default = '' ) {
+		return isset( $_POST[ $name ] ) ? $this->clean_text( $this->post_raw( $name ) ) : $default;
+	}
+
+	/**
+	 * Lowercase key: letters, numbers, dashes and underscores only.
+	 */
+	private function post_key( $name ) {
+		return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $this->post_raw( $name ) ) );
+	}
+
+	/**
+	 * A database password: kept as typed, except control characters.
+	 */
+	private function post_password( $name ) {
+		return (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $this->post_raw( $name ) );
+	}
+
+	/**
+	 * A database host: name or IP, optional port or socket path.
+	 */
+	private function post_db_host( $name ) {
+		$host = preg_replace( '#[^A-Za-z0-9.\-_:/\[\]]#', '', $this->post_raw( $name ) );
+		return '' === $host ? 'localhost' : $host;
+	}
+
+	/**
+	 * A site address: http or https, a valid host name, an optional port and
+	 * path; no user name, password, query or fragment. Returns '' when the
+	 * address is not valid. The address is rebuilt from its checked parts.
+	 */
+	private function clean_url( $value ) {
+		$value = trim( (string) $value );
+		if ( '' === $value || preg_match( '/[\s\x00-\x1F\x7F<>"\'`\\\\]/', $value ) || false === filter_var( $value, FILTER_VALIDATE_URL ) ) {
+			return '';
+		}
+		$parts = parse_url( $value );
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+			return '';
+		}
+		$scheme = strtolower( $parts['scheme'] );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['query'] ) || isset( $parts['fragment'] ) ) {
+			return '';
+		}
+		$host = $this->clean_host( $parts['host'] );
+		if ( '' === $host ) {
+			return '';
+		}
+		$port = isset( $parts['port'] ) ? (int) $parts['port'] : 0;
+		$path = isset( $parts['path'] ) ? $this->clean_path( $parts['path'] ) : '';
+		return $scheme . '://' . $host . ( $port > 0 && $port < 65536 ? ':' . $port : '' ) . $path;
+	}
+
+	/**
+	 * A host name or IP address, lowercased; '' when not valid.
+	 */
+	private function clean_host( $host ) {
+		$host = strtolower( trim( (string) $host ) );
+		if ( preg_match( '/^\[([0-9a-f:.]+)\]$/', $host, $m ) ) {
+			return false !== filter_var( $m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? $host : '';
+		}
+		if ( false !== filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+			return $host;
+		}
+		return preg_match( '/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*$/', $host ) ? $host : '';
+	}
+
+	/**
+	 * A URL path: safe characters only, no "." or ".." parts, no trailing slash.
+	 */
+	private function clean_path( $path ) {
+		$path  = str_replace( '\\', '/', (string) $path );
+		$path  = preg_replace( '#[^A-Za-z0-9\-._~%!$&()*+,;=:@/]#', '', $path );
+		$parts = array();
+		foreach ( explode( '/', $path ) as $part ) {
+			if ( '' !== $part && '.' !== $part && '..' !== $part ) {
+				$parts[] = $part;
+			}
+		}
+		return $parts ? '/' . implode( '/', $parts ) : '';
+	}
+
+	/**
+	 * The install form, sanitized and validated field by field.
+	 */
+	private function read_form() {
+		$env = $this->post_key( 'wp_env' );
+		return array(
+			'db_host'        => $this->post_db_host( 'db_host' ),
+			'db_name'        => $this->post_text( 'db_name' ),
+			'db_user'        => $this->post_text( 'db_user' ),
+			'db_pass'        => $this->post_password( 'db_pass' ),
+			'db_prefix'      => preg_replace( '/[^A-Za-z0-9_]/', '', $this->post_raw( 'db_prefix' ) ),
+			'site_url'       => $this->clean_url( $this->post_raw( 'site_url' ) ),
+			'wp_env'         => in_array( $env, self::ENVIRONMENTS, true ) ? $env : 'production',
+			'replace_tables' => '1' === $this->post_raw( 'replace_tables' ),
+		);
+	}
+
+	/* Form token: a random value in a SameSite cookie that each form must echo back. */
+
+	private function is_https() {
+		return ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== strtolower( $this->clean_text( $_SERVER['HTTPS'] ) ) )
+			|| ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( $this->clean_text( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) )
+			|| ( isset( $_SERVER['SERVER_PORT'] ) && 443 === (int) $_SERVER['SERVER_PORT'] );
+	}
+
+	private function csrf_token() {
+		$token = ( isset( $_COOKIE[ self::CSRF_COOKIE ] ) && is_string( $_COOKIE[ self::CSRF_COOKIE ] ) && preg_match( '/^[a-f0-9]{64}$/', $_COOKIE[ self::CSRF_COOKIE ] ) ) ? $_COOKIE[ self::CSRF_COOKIE ] : '';
+		if ( '' === $token ) {
+			$token = bin2hex( random_bytes( 32 ) );
+			setcookie(
+				self::CSRF_COOKIE,
+				$token,
+				array(
+					'expires'  => 0,
+					'path'     => $this->script_dir() . '/',
+					'secure'   => $this->is_https(),
+					'httponly' => true,
+					'samesite' => 'Strict',
+				)
+			);
+		}
+		return $token;
+	}
+
+	private function check_csrf() {
+		$sent   = $this->post_key( 'relocate_token' );
+		$cookie = ( isset( $_COOKIE[ self::CSRF_COOKIE ] ) && is_string( $_COOKIE[ self::CSRF_COOKIE ] ) ) ? $_COOKIE[ self::CSRF_COOKIE ] : '';
+		return 64 === strlen( $sent ) && '' !== $cookie && hash_equals( $cookie, $sent );
+	}
+
+	private function csrf_field() {
+		return '<input type="hidden" name="relocate_token" value="' . $this->h( $this->csrf ) . '">';
+	}
+
+	/* ------------------------------------------------------------------ */
+
 	private function check_key() {
-		$key = isset( $_POST['relocate_key'] ) ? trim( (string) $_POST['relocate_key'] ) : '';
+		$key = $this->clean_text( $this->post_raw( 'relocate_key' ) );
 		if ( '' !== $key && password_verify( $key, $this->config['key_hash'] ) ) {
 			return true;
 		}
@@ -125,13 +298,30 @@ final class Relocate_Installer {
 		return count( $found ) === 1 ? $found[0] : '';
 	}
 
+	/**
+	 * The URL path of the folder this installer is in, sanitized.
+	 */
+	private function script_dir() {
+		$script = isset( $_SERVER['SCRIPT_NAME'] ) && is_string( $_SERVER['SCRIPT_NAME'] ) ? $this->clean_path( $_SERVER['SCRIPT_NAME'] ) : '';
+		return '' === $script ? '' : $this->clean_path( dirname( $script ) );
+	}
+
+	/**
+	 * Best guess at this site's address, used only to pre-fill the form.
+	 */
 	private function detect_url() {
-		$https = ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== strtolower( $_SERVER['HTTPS'] ) )
-			|| ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) )
-			|| ( isset( $_SERVER['SERVER_PORT'] ) && '443' === (string) $_SERVER['SERVER_PORT'] );
-		$host  = isset( $_SERVER['HTTP_HOST'] ) ? $_SERVER['HTTP_HOST'] : 'localhost';
-		$path  = isset( $_SERVER['SCRIPT_NAME'] ) ? rtrim( str_replace( '\\', '/', dirname( $_SERVER['SCRIPT_NAME'] ) ), '/' ) : '';
-		return ( $https ? 'https://' : 'http://' ) . $host . $path;
+		$host = '';
+		$port = 0;
+		if ( isset( $_SERVER['HTTP_HOST'] ) && is_string( $_SERVER['HTTP_HOST'] ) && preg_match( '/^(\[[0-9a-fA-F:.]+\]|[^:\[\]]+)(?::(\d{1,5}))?$/', trim( $_SERVER['HTTP_HOST'] ), $m ) ) {
+			$host = $this->clean_host( $m[1] );
+			$port = isset( $m[2] ) ? (int) $m[2] : 0;
+		}
+		if ( '' === $host ) {
+			$host = 'localhost';
+		}
+		$https = $this->is_https();
+		$port  = ( $port > 0 && $port < 65536 && $port !== ( $https ? 443 : 80 ) ) ? ':' . $port : '';
+		return ( $https ? 'https://' : 'http://' ) . $host . $port . $this->script_dir();
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -154,28 +344,35 @@ final class Relocate_Installer {
 		return $db;
 	}
 
+	/**
+	 * Installs the site from sanitized form values (see read_form()).
+	 */
 	private function install( array $in ) {
-		$host    = trim( (string) ( $in['db_host'] ?? 'localhost' ) );
-		$name    = trim( (string) ( $in['db_name'] ?? '' ) );
-		$user    = trim( (string) ( $in['db_user'] ?? '' ) );
-		$pass    = (string) ( $in['db_pass'] ?? '' );
-		$prefix  = trim( (string) ( $in['db_prefix'] ?? 'wp_' ) );
-		$url     = rtrim( trim( (string) ( $in['site_url'] ?? '' ) ), '/' );
-		$env     = (string) ( $in['wp_env'] ?? 'production' );
-		$replace = ! empty( $in['replace_tables'] );
+		$host    = $in['db_host'];
+		$name    = $in['db_name'];
+		$user    = $in['db_user'];
+		$pass    = $in['db_pass'];
+		$prefix  = $in['db_prefix'];
+		$url     = $in['site_url'];
+		$env     = $in['wp_env'];
+		$replace = $in['replace_tables'];
 
 		if ( '' === $name || '' === $user ) {
 			throw new RuntimeException( 'Fill in the database name and user.' );
 		}
-		if ( ! preg_match( '/^[A-Za-z0-9_]+$/', $prefix ) ) {
+		if ( '' === $prefix ) {
 			throw new RuntimeException( 'The table prefix can only use letters, numbers and underscores.' );
 		}
-		if ( ! preg_match( '#^https?://[^/\s]+#i', $url ) ) {
-			throw new RuntimeException( 'The new site address must start with http:// or https://.' );
+		if ( '' === $url ) {
+			throw new RuntimeException( 'The new site address must be a full address starting with http:// or https://, such as https://example.com or https://example.com/blog, without ? or #.' );
 		}
-		if ( ! in_array( $env, array( 'production', 'staging', 'development', 'local' ), true ) ) {
-			$env = 'production';
+
+		// Only the install step can take long: copying files and importing the
+		// database. Lift the time limit for this request alone.
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 0 );
 		}
+		ignore_user_abort( true );
 
 		$db  = $this->connect( $host, $user, $pass, $name );
 		$sql = new Relocate_Database( $db );
@@ -210,9 +407,13 @@ final class Relocate_Installer {
 					return null;
 				}
 				return $rel;
-			}
+			},
+			$skipped
 		);
 		$this->log[] = "Extracted {$count} files.";
+		if ( $skipped ) {
+			$this->log[] = 'Skipped ' . count( $skipped ) . ' files because a symbolic link was in the way: ' . implode( ', ', array_slice( $skipped, 0, 10 ) ) . ( count( $skipped ) > 10 ? ' …' : '' );
+		}
 
 		// 2. Database into temporary tables.
 		$tmp_sql = $this->dir . '/relocate-db-' . Relocate_Files::token() . '.sql';
@@ -221,7 +422,11 @@ final class Relocate_Installer {
 			if ( ! $stream ) {
 				throw new RuntimeException( 'The archive has no database file.' );
 			}
-			$out = fopen( $tmp_sql, 'wb' );
+			$out = fopen( $tmp_sql, 'xb' );
+			if ( ! $out ) {
+				fclose( $stream );
+				throw new RuntimeException( 'Could not write a temporary file in this folder.' );
+			}
 			stream_copy_to_stream( $stream, $out );
 			fclose( $stream );
 			fclose( $out );
@@ -263,6 +468,12 @@ final class Relocate_Installer {
 		$sql->set_option( $prefix, 'home', $url );
 		$sql->set_option( $prefix, 'siteurl', $siteurl );
 		$sql->set_option( $prefix, 'rewrite_rules', '' );
+		$moved = isset( $manifest['moved_in'] ) && is_array( $manifest['moved_in'] ) ? $manifest['moved_in'] : array();
+		if ( in_array( 'uploads', $moved, true ) || in_array( 'content', $moved, true ) ) {
+			// Uploads now sit in the usual place inside the site.
+			$sql->set_option( $prefix, 'upload_path', '' );
+			$sql->set_option( $prefix, 'upload_url_path', '' );
+		}
 		$this->log[] = 'Database ready with prefix ' . $prefix . '.';
 
 		// 5. wp-config.php.
@@ -323,8 +534,32 @@ final class Relocate_Installer {
 		}
 
 		// Fresh salts: everyone logs in again, old cookies stop working.
+		// (The package never contains the old ones.)
 		foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' ) as $salt ) {
-			$set( $salt, $this->salt() );
+			$set( $salt, $this->salt(), true );
+		}
+		$set( 'WP_CACHE_KEY_SALT', $this->salt() );
+
+		// Folders that lived outside the old WordPress folder were packed at
+		// their usual place inside it, so drop the settings that pointed away.
+		$moved   = isset( $manifest['moved_in'] ) && is_array( $manifest['moved_in'] ) ? $manifest['moved_in'] : array();
+		$defines = array(
+			'content'    => array( 'WP_CONTENT_DIR', 'WP_CONTENT_URL', 'WP_PLUGIN_DIR', 'WP_PLUGIN_URL', 'PLUGINDIR', 'WPMU_PLUGIN_DIR', 'WPMU_PLUGIN_URL', 'MUPLUGINDIR', 'UPLOADS' ),
+			'plugins'    => array( 'WP_PLUGIN_DIR', 'WP_PLUGIN_URL', 'PLUGINDIR' ),
+			'mu-plugins' => array( 'WPMU_PLUGIN_DIR', 'WPMU_PLUGIN_URL', 'MUPLUGINDIR' ),
+			'uploads'    => array( 'UPLOADS' ),
+		);
+		foreach ( $moved as $area ) {
+			foreach ( isset( $defines[ $area ] ) ? $defines[ $area ] : array() as $const ) {
+				$config = preg_replace_callback(
+					'/^([^\S\n]*)(define\(\s*([\'"])' . $const . '\3\s*,.*?\)\s*;)/m',
+					function ( $m ) { return $m[1] . '// Turned off by the Relocate installer: ' . $m[2]; },
+					$config
+				);
+			}
+		}
+		if ( $moved ) {
+			$this->log[] = 'Folders that were outside the old WordPress folder are now in their usual place inside the site.';
 		}
 
 		$config = preg_replace_callback(
@@ -390,7 +625,7 @@ final class Relocate_Installer {
 	}
 
 	private function field( $name, $label, $value = '', $type = 'text', $help = '' ) {
-		$v = isset( $_POST[ $name ] ) && 'relocate_key' !== $name && 'db_pass' !== $name ? (string) $_POST[ $name ] : $value;
+		$v = isset( $_POST[ $name ] ) && 'relocate_key' !== $name && 'db_pass' !== $name ? $this->post_text( $name ) : $value;
 		return '<label>' . $this->h( $label ) . '<input type="' . $type . '" name="' . $name . '" value="' . $this->h( $v ) . '" autocomplete="off"></label>'
 			. ( $help ? '<small>' . $this->h( $help ) . '</small>' : '' );
 	}
@@ -405,7 +640,7 @@ final class Relocate_Installer {
 		}
 		$html .= '<p>Package <strong>' . $this->h( $this->config['name'] ) . '</strong>, built ' . $this->h( $this->config['created'] ) . ' from ' . $this->h( $this->config['source'] ) . '.</p>';
 		$html .= '<form method="post" onsubmit="this.querySelector(\'button\').disabled=true;this.querySelector(\'button\').textContent=\'Installing… keep this page open\';">';
-		$html .= '<input type="hidden" name="relocate_action" value="install">';
+		$html .= '<input type="hidden" name="relocate_action" value="install">' . $this->csrf_field();
 		$html .= '<fieldset><legend>Install key</legend>' . $this->field( 'relocate_key', 'Key', '', 'password', 'Shown next to the package on the Relocate screen.' ) . '</fieldset>';
 		$html .= '<fieldset><legend>Database</legend><p class="hint">Create an empty database and user in your hosting panel first.</p>'
 			. $this->field( 'db_host', 'Host', 'localhost' )
@@ -413,10 +648,11 @@ final class Relocate_Installer {
 			. $this->field( 'db_user', 'User' )
 			. $this->field( 'db_pass', 'Password', '', 'password' )
 			. $this->field( 'db_prefix', 'Table prefix', $this->config['prefix'] )
-			. '<label class="check"><input type="checkbox" name="replace_tables" value="1"' . ( ! empty( $_POST['replace_tables'] ) ? ' checked' : '' ) . '> Replace existing tables with this prefix</label></fieldset>';
-		$env   = isset( $_POST['wp_env'] ) ? (string) $_POST['wp_env'] : 'production';
+			. '<label class="check"><input type="checkbox" name="replace_tables" value="1"' . ( '1' === $this->post_raw( 'replace_tables' ) ? ' checked' : '' ) . '> Replace existing tables with this prefix</label></fieldset>';
+		$env   = $this->post_key( 'wp_env' );
+		$env   = in_array( $env, self::ENVIRONMENTS, true ) ? $env : 'production';
 		$opts  = '';
-		foreach ( array( 'production', 'staging', 'development', 'local' ) as $o ) {
+		foreach ( self::ENVIRONMENTS as $o ) {
 			$opts .= '<option' . ( $o === $env ? ' selected' : '' ) . '>' . $o . '</option>';
 		}
 		$html .= '<fieldset><legend>New site</legend>'
@@ -433,7 +669,7 @@ final class Relocate_Installer {
 		}
 		$html .= '</ul><p>Log in with the same username and password as on the old site. Then open Settings → Permalinks and press Save once.</p>';
 		$html .= '<p class="warn">Delete the installer and archive now: anyone who finds them could read your database.</p>';
-		$html .= '<form method="post"><input type="hidden" name="relocate_action" value="cleanup"><input type="hidden" name="relocate_key" value="' . $this->h( $_POST['relocate_key'] ?? '' ) . '"><button class="btn">Delete installer files</button></form>';
+		$html .= '<form method="post"><input type="hidden" name="relocate_action" value="cleanup">' . $this->csrf_field() . '<input type="hidden" name="relocate_key" value="' . $this->h( $this->clean_text( $this->post_raw( 'relocate_key' ) ) ) . '"><button class="btn">Delete installer files</button></form>';
 		return $html;
 	}
 

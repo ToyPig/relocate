@@ -610,10 +610,11 @@ class Relocate_Admin {
 		wp_nonce_field( 'relocate_save_settings' );
 		echo '<input type="hidden" name="action" value="relocate_save_settings">';
 		echo '<p><label for="relocate-excludes" class="screen-reader-text">' . esc_html__( 'Paths to ignore', 'relocate' ) . '</label>';
-		echo '<textarea id="relocate-excludes" name="excludes" rows="8" class="large-text code" placeholder="wp-content/uploads/big-videos&#10;wp-content/backups">' . esc_textarea( implode( "\n", $s['excludes'] ) ) . '</textarea></p>';
+		$example = Relocate_Storage::display( Relocate_Paths::uploads_dir() . '/big-videos' );
+		echo '<textarea id="relocate-excludes" name="excludes" rows="8" class="large-text code" placeholder="' . esc_attr( $example ) . '">' . esc_textarea( implode( "\n", $s['excludes'] ) ) . '</textarea></p>';
 		/* translators: %s: example path */
-		echo '<p class="description">' . esc_html( sprintf( __( 'One path per line, relative to the WordPress folder, for example %s. A folder covers everything inside it. Lines starting with # are ignored.', 'relocate' ), Relocate_Storage::content_rel() . '/uploads/big-videos' ) ) . '</p>';
-		echo '<p class="description">' . esc_html__( 'Always left out:', 'relocate' ) . ' <code>' . implode( '</code>, <code>', array_map( 'esc_html', array_diff( Relocate_Storage::excludes(), $s['excludes'] ) ) ) . '</code>, ' . esc_html__( 'and version control and node_modules folders.', 'relocate' ) . '</p>';
+		echo '<p class="description">' . esc_html( sprintf( __( 'One path per line, relative to the WordPress folder (for example %s), or a full path for folders outside it. A folder covers everything inside it. Lines starting with # are ignored.', 'relocate' ), $example ) ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Always left out:', 'relocate' ) . ' <code>' . implode( '</code>, <code>', array_map( 'esc_html', array_map( array( 'Relocate_Storage', 'display' ), Relocate_Storage::default_exclude_paths() ) ) ) . '</code>, ' . esc_html__( 'and version control and node_modules folders.', 'relocate' ) . '</p>';
 		echo '<p><button class="button button-primary">' . esc_html__( 'Save', 'relocate' ) . '</button></p></form></div>';
 
 		$r = Relocate_Remote::settings();

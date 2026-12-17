@@ -36,7 +36,7 @@ class Relocate_Changes {
 	}
 
 	/**
-	 * Selectable file areas, relative to wp-content.
+	 * Selectable file areas. Each maps to a folder through Relocate_Paths.
 	 *
 	 * @return array<string,string> area => label
 	 */
@@ -47,8 +47,8 @@ class Relocate_Changes {
 			/* translators: %s: theme name */
 			$areas[ 'themes/' . $slug ] = sprintf( __( 'Theme: %s', 'relocate' ), $theme->get( 'Name' ) ) . ( in_array( $slug, $active, true ) ? ' ' . __( '(active)', 'relocate' ) : '' );
 		}
-		$self = basename( RELOCATE_DIR );
-		foreach ( glob( WP_CONTENT_DIR . '/plugins/*', GLOB_ONLYDIR ) as $dir ) {
+		$self = dirname( plugin_basename( RELOCATE_FILE ) );
+		foreach ( (array) glob( Relocate_Paths::plugins_dir() . '/*', GLOB_ONLYDIR ) as $dir ) {
 			$slug = basename( $dir );
 			if ( $slug === $self ) {
 				continue; // Never overwrite the receiver while it runs.
@@ -57,29 +57,37 @@ class Relocate_Changes {
 			$areas[ 'plugins/' . $slug ] = sprintf( __( 'Plugin: %s', 'relocate' ), $slug );
 		}
 		$areas['uploads'] = __( 'Media library files (uploads)', 'relocate' );
-		if ( is_dir( WP_CONTENT_DIR . '/mu-plugins' ) ) {
+		if ( is_dir( Relocate_Paths::mu_plugins_dir() ) ) {
 			$areas['mu-plugins'] = __( 'Must-use plugins', 'relocate' );
 		}
 		return $areas;
 	}
 
 	/**
-	 * Files in an area, relative to wp-content.
+	 * Files in an area, as area paths (e.g. "themes/foo/style.css").
 	 *
 	 * @param string $area Area.
 	 * @return string[]
 	 */
 	public static function area_files( $area ) {
 		$area = trim( $area, '/' );
-		if ( ! Relocate_Files::safe_entry( $area ) || ! is_dir( WP_CONTENT_DIR . '/' . $area ) ) {
+		$dir  = Relocate_Paths::area_dir( $area );
+		if ( '' === $dir || ! is_dir( $dir ) ) {
 			return array();
 		}
-		$excludes = Relocate_Storage::excludes_within( Relocate_Storage::content_rel() . '/' . $area );
-		$files    = array_map(
+		$excludes = Relocate_Storage::excludes_within( $dir );
+		if ( 'uploads' !== $area && Relocate_Paths::is_within( Relocate_Paths::uploads_dir(), $dir ) ) {
+			// Uploads nested in another area are their own area.
+			$inner = substr( Relocate_Paths::uploads_dir(), strlen( $dir ) + 1 );
+			if ( false !== $inner && '' !== $inner ) {
+				$excludes[] = $inner;
+			}
+		}
+		$files = array_map(
 			function ( $f ) use ( $area ) {
 				return $area . '/' . $f;
 			},
-			Relocate_Files::walk( WP_CONTENT_DIR . '/' . $area, $excludes )
+			Relocate_Files::walk( $dir, $excludes )
 		);
 		return array_values(
 			array_filter(
@@ -101,7 +109,7 @@ class Relocate_Changes {
 		$out = array();
 		foreach ( $areas as $area ) {
 			foreach ( self::area_files( $area ) as $rel ) {
-				$out[ $rel ] = md5_file( WP_CONTENT_DIR . '/' . $rel );
+				$out[ $rel ] = md5_file( Relocate_Paths::to_abs( $rel ) );
 			}
 		}
 		return $out;
@@ -166,7 +174,8 @@ class Relocate_Changes {
 		$deleted = array();
 		foreach ( array_keys( $base ) as $rel ) {
 			// Files that still exist but are now ignored are not deletions.
-			if ( isset( $now[ $rel ] ) || file_exists( WP_CONTENT_DIR . '/' . $rel ) ) {
+			$abs = Relocate_Paths::to_abs( $rel );
+			if ( isset( $now[ $rel ] ) || ( '' !== $abs && file_exists( $abs ) ) ) {
 				continue;
 			}
 			foreach ( $areas as $area ) {
@@ -344,7 +353,7 @@ class Relocate_Changes {
 			'plugin_version' => RELOCATE_VERSION,
 			'created'        => gmdate( 'c' ),
 			'source_home'    => home_url(),
-			'source_abspath' => wp_normalize_path( untrailingslashit( ABSPATH ) ),
+			'source_abspath' => Relocate_Paths::wp_root(),
 			'stylesheet'     => get_stylesheet(),
 			'files'          => $all_files,
 			'deleted'        => $files['deleted'],
@@ -359,7 +368,14 @@ class Relocate_Changes {
 			throw new RuntimeException( esc_html__( 'Could not create the bundle file.', 'relocate' ) );
 		}
 		$zip->addFromString( 'bundle.json', wp_json_encode( $bundle, JSON_UNESCAPED_SLASHES ) );
-		Relocate_Files::add_to_zip( $zip, WP_CONTENT_DIR, $all_files, 'files/' );
+		$map = array();
+		foreach ( $all_files as $rel ) {
+			$abs = Relocate_Paths::to_abs( $rel );
+			if ( '' !== $abs ) {
+				$map[ 'files/' . $rel ] = $abs;
+			}
+		}
+		Relocate_Files::add_map( $zip, $map );
 		if ( ! $zip->close() ) {
 			throw new RuntimeException( esc_html__( 'Could not finish writing the bundle.', 'relocate' ) );
 		}
@@ -378,7 +394,7 @@ class Relocate_Changes {
 	}
 
 	/**
-	 * Files that belong to an attachment, relative to wp-content.
+	 * Files that belong to an attachment, as area paths ("uploads/...").
 	 *
 	 * @param int $id Attachment id.
 	 * @return string[]
@@ -388,13 +404,8 @@ class Relocate_Changes {
 		if ( ! $file ) {
 			return array();
 		}
-		$uploads = wp_get_upload_dir();
-		$base    = wp_normalize_path( $uploads['basedir'] );
-		$content = wp_normalize_path( WP_CONTENT_DIR );
-		if ( 0 !== strpos( $base, $content . '/' ) ) {
-			return array();
-		}
-		$prefix = substr( $base, strlen( $content ) + 1 ) . '/';
+		$base   = Relocate_Paths::uploads_dir();
+		$prefix = 'uploads/';
 		$dir    = dirname( $file );
 		$dir    = '.' === $dir ? '' : $dir . '/';
 		$list   = array( $file );

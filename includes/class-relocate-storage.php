@@ -77,19 +77,19 @@ class Relocate_Storage {
 	 * @return string
 	 */
 	public static function rel( $path ) {
-		$abs  = wp_normalize_path( untrailingslashit( ABSPATH ) );
+		$abs  = Relocate_Paths::wp_root();
 		$path = wp_normalize_path( $path );
 		return 0 === strpos( $path, $abs . '/' ) ? substr( $path, strlen( $abs ) + 1 ) : '';
 	}
 
 	/**
-	 * Whether a path, relative to wp-content, is inside any Relocate storage folder.
+	 * Whether a path is inside any Relocate storage folder.
 	 *
-	 * @param string $rel Path relative to wp-content.
+	 * @param string $path Path, relative or absolute.
 	 * @return bool
 	 */
-	public static function is_storage( $rel ) {
-		return (bool) preg_match( '#(^|/)relocate-[a-f0-9]{32}(/|$)#', $rel );
+	public static function is_storage( $path ) {
+		return (bool) preg_match( '#(^|/)relocate-[a-f0-9]{32}(/|$)#', wp_normalize_path( $path ) );
 	}
 
 	/**
@@ -103,42 +103,73 @@ class Relocate_Storage {
 	}
 
 	/**
-	 * Paths (relative to ABSPATH) that are never packaged or pushed.
+	 * Full paths always left out, built from the folders WordPress reports,
+	 * so they hold wherever the content and uploads folders live.
 	 *
 	 * @return string[]
 	 */
-	public static function excludes() {
-		$content = self::content_rel();
-		$store   = self::rel( self::dir_path() );
-		$list    = array(
-			'' !== $store ? $store : $content . '/uploads/' . self::folder(),
+	public static function default_exclude_paths() {
+		$root    = Relocate_Paths::wp_root();
+		$content = Relocate_Paths::content_dir();
+		return array(
+			self::dir_path(),
 			$content . '/cache',
 			$content . '/upgrade',
 			$content . '/upgrade-temp-backup',
 			$content . '/debug.log',
-			'local-xdebuginfo.php',
-			'error_log',
+			$root . '/local-xdebuginfo.php',
+			$root . '/error_log',
 		);
-		$list    = array_merge( $list, Relocate_Settings::excludes() );
-		/**
-		 * Filters paths, relative to the WordPress folder, left out of packages.
-		 *
-		 * @param string[] $list Paths.
-		 */
-		return apply_filters( 'relocate_excludes', $list );
 	}
 
 	/**
-	 * Whether a path, relative to the WordPress folder, is excluded or inside an excluded folder.
+	 * Full paths that are never packaged, pushed, written or deleted.
 	 *
-	 * @param string $rel Path relative to ABSPATH.
+	 * @return string[]
+	 */
+	public static function exclude_paths() {
+		$root = Relocate_Paths::wp_root();
+		$list = self::default_exclude_paths();
+		foreach ( Relocate_Settings::excludes() as $path ) {
+			$list[] = Relocate_Settings::is_absolute( $path ) ? $path : $root . '/' . $path;
+		}
+		/**
+		 * Filters the full paths left out of packages and change files.
+		 *
+		 * @param string[] $list Absolute paths of files or folders.
+		 */
+		$list = (array) apply_filters( 'relocate_exclude_paths', $list );
+		$out  = array();
+		foreach ( $list as $path ) {
+			$path = untrailingslashit( wp_normalize_path( (string) $path ) );
+			if ( '' !== $path ) {
+				$out[] = $path;
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * A path as shown to people: relative to the WordPress folder when it is
+	 * inside it, the full path otherwise.
+	 *
+	 * @param string $path Absolute path.
+	 * @return string
+	 */
+	public static function display( $path ) {
+		$rel = self::rel( $path );
+		return '' !== $rel ? $rel : wp_normalize_path( $path );
+	}
+
+	/**
+	 * Whether a full path is excluded or inside an excluded folder.
+	 *
+	 * @param string $path Absolute path.
 	 * @return bool
 	 */
-	public static function is_excluded( $rel ) {
-		$rel = trim( str_replace( '\\', '/', $rel ), '/' );
-		foreach ( self::excludes() as $ex ) {
-			$ex = trim( str_replace( '\\', '/', $ex ), '/' );
-			if ( '' !== $ex && ( $rel === $ex || 0 === strpos( $rel, $ex . '/' ) ) ) {
+	public static function is_excluded( $path ) {
+		foreach ( self::exclude_paths() as $ex ) {
+			if ( Relocate_Paths::is_within( $path, $ex ) ) {
 				return true;
 			}
 		}
@@ -148,30 +179,18 @@ class Relocate_Storage {
 	/**
 	 * Excluded paths inside a folder, relative to that folder.
 	 *
-	 * @param string $folder Folder relative to ABSPATH, e.g. "wp-content/uploads".
+	 * @param string $folder Absolute folder path.
 	 * @return string[]
 	 */
 	public static function excludes_within( $folder ) {
-		$prefix = trim( $folder, '/' ) . '/';
+		$prefix = untrailingslashit( wp_normalize_path( $folder ) ) . '/';
 		$out    = array();
-		foreach ( self::excludes() as $ex ) {
-			$ex = trim( str_replace( '\\', '/', $ex ), '/' );
+		foreach ( self::exclude_paths() as $ex ) {
 			if ( 0 === strpos( $ex, $prefix ) && strlen( $ex ) > strlen( $prefix ) ) {
 				$out[] = substr( $ex, strlen( $prefix ) );
 			}
 		}
 		return $out;
-	}
-
-	/**
-	 * The wp-content folder relative to ABSPATH (normally "wp-content").
-	 *
-	 * @return string
-	 */
-	public static function content_rel() {
-		$abs     = wp_normalize_path( untrailingslashit( ABSPATH ) );
-		$content = wp_normalize_path( WP_CONTENT_DIR );
-		return 0 === strpos( $content, $abs . '/' ) ? substr( $content, strlen( $abs ) + 1 ) : 'wp-content';
 	}
 
 	/**
