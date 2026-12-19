@@ -99,8 +99,9 @@ class Relocate_Package {
 				throw new RuntimeException( esc_html__( 'Could not create the archive file.', 'toypig-relocate' ) );
 			}
 			$bytes = Relocate_Files::add_map( $zip, $map );
-			if ( is_file( $config ) && is_readable( $config ) ) {
-				$zip->addFromString( 'files/wp-config.php', self::scrub_config( (string) file_get_contents( $config ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			$scrubbed = ( is_file( $config ) && is_readable( $config ) ) ? self::scrub_config( (string) file_get_contents( $config ) ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			if ( null !== $scrubbed ) {
+				$zip->addFromString( 'files/wp-config.php', $scrubbed );
 				++$count;
 			}
 			$files = $count;
@@ -253,21 +254,179 @@ class Relocate_Package {
 	}
 
 	/**
+	 * Names of the wp-config.php constants that hold authentication keys and salts.
+	 */
+	const SECRET_CONSTANTS = array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT', 'WP_CACHE_KEY_SALT' );
+
+	/**
 	 * A copy of wp-config.php without its authentication keys and salts.
 	 *
-	 * The values are replaced with the placeholder from wp-config-sample.php.
-	 * The installer writes fresh ones on the new site.
+	 * The file is read with PHP's own tokenizer, so every way of declaring
+	 * the constants is found: define() with any spacing, quotes, case or a
+	 * leading backslash, and const declarations. Their values become the
+	 * placeholder from wp-config-sample.php; the installer writes fresh ones.
+	 *
+	 * As a last check, the result must not contain this site's actual key or
+	 * salt values anywhere (for example set through a variable). The values
+	 * are only compared here, never stored or sent. If one is still present,
+	 * null is returned and the package carries no wp-config.php at all: the
+	 * installer then starts from wp-config-sample.php.
 	 *
 	 * @param string $config wp-config.php contents.
-	 * @return string
+	 * @return string|null Scrubbed contents, or null when it cannot be made safe.
 	 */
 	public static function scrub_config( $config ) {
-		$names = 'AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|AUTH_SALT|SECURE_AUTH_SALT|LOGGED_IN_SALT|NONCE_SALT|WP_CACHE_KEY_SALT';
-		return (string) preg_replace(
-			'/define\(\s*([\'"])(' . $names . ')\1\s*,\s*(?:([\'"]).*?(?<!\\\\)\3|[^;]*?)\s*\)\s*;/s',
-			"define( '$2', 'put your unique phrase here' );",
-			$config
-		);
+		$tokens = token_get_all( (string) $config );
+		$count  = count( $tokens );
+		$out    = '';
+		$i      = 0;
+		$const  = false; // Inside a const statement, which can declare several names.
+		while ( $i < $count ) {
+			if ( is_array( $tokens[ $i ] ) && T_CONST === $tokens[ $i ][0] ) {
+				$const = true;
+			} elseif ( ';' === $tokens[ $i ] ) {
+				$const = false;
+			}
+			$value = self::secret_value_range( $tokens, $i, $const );
+			if ( $value ) {
+				list( $from, $to ) = $value;
+				for ( $k = $i; $k < $from; $k++ ) {
+					$out .= is_array( $tokens[ $k ] ) ? $tokens[ $k ][1] : $tokens[ $k ];
+				}
+				$out .= " 'put your unique phrase here' ";
+				$i    = $to;
+				continue;
+			}
+			$out .= is_array( $tokens[ $i ] ) ? $tokens[ $i ][1] : $tokens[ $i ];
+			++$i;
+		}
+
+		foreach ( self::SECRET_CONSTANTS as $name ) {
+			if ( ! defined( $name ) ) {
+				continue;
+			}
+			$secret = (string) constant( $name );
+			if ( strlen( $secret ) < 8 || 'put your unique phrase here' === $secret ) {
+				continue;
+			}
+			foreach ( array( $secret, addcslashes( $secret, "\\'" ), addcslashes( $secret, '\\"$' ) ) as $form ) {
+				if ( false !== strpos( $out, $form ) ) {
+					return null;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * If the tokens at a position start a declaration of a key or salt,
+	 * returns where its value starts and ends.
+	 *
+	 * @param array $tokens   Tokens from token_get_all().
+	 * @param int   $i        Position.
+	 * @param bool  $in_const Whether the position is inside a const statement.
+	 * @return array{0:int,1:int}|null Index of the first value token and of the token just after the value.
+	 */
+	private static function secret_value_range( array $tokens, $i, $in_const = false ) {
+		$token = $tokens[ $i ];
+		if ( ! is_array( $token ) ) {
+			return null;
+		}
+		$word = strtolower( ltrim( $token[1], '\\' ) );
+
+		if ( 'define' === $word && in_array( $token[0], self::name_tokens(), true ) ) {
+			$open = self::next_code( $tokens, $i + 1 );
+			if ( null === $open || '(' !== $tokens[ $open ] ) {
+				return null;
+			}
+			$name = self::next_code( $tokens, $open + 1 );
+			if ( null === $name || ! is_array( $tokens[ $name ] ) || T_CONSTANT_ENCAPSED_STRING !== $tokens[ $name ][0] ) {
+				return null;
+			}
+			if ( ! in_array( trim( substr( $tokens[ $name ][1], 1, -1 ) ), self::SECRET_CONSTANTS, true ) ) {
+				return null;
+			}
+			$comma = self::next_code( $tokens, $name + 1 );
+			if ( null === $comma || ',' !== $tokens[ $comma ] ) {
+				return null;
+			}
+			$end = self::value_end( $tokens, $comma + 1, array( ')', ',' ) );
+			return null === $end ? null : array( $comma + 1, $end );
+		}
+
+		if ( T_CONST === $token[0] || ( $in_const && T_STRING === $token[0] ) ) {
+			$name = T_CONST === $token[0] ? self::next_code( $tokens, $i + 1 ) : $i;
+			if ( null === $name || ! is_array( $tokens[ $name ] ) || ! in_array( $tokens[ $name ][1], self::SECRET_CONSTANTS, true ) ) {
+				return null;
+			}
+			$equals = self::next_code( $tokens, $name + 1 );
+			if ( null === $equals || '=' !== $tokens[ $equals ] ) {
+				return null;
+			}
+			$end = self::value_end( $tokens, $equals + 1, array( ';', ',' ) );
+			return null === $end ? null : array( $equals + 1, $end );
+		}
+		return null;
+	}
+
+	/**
+	 * Token types that can hold a function name such as define or \define.
+	 *
+	 * @return int[]
+	 */
+	private static function name_tokens() {
+		$types = array( T_STRING );
+		if ( defined( 'T_NAME_FULLY_QUALIFIED' ) ) {
+			$types[] = T_NAME_FULLY_QUALIFIED;
+		}
+		return $types;
+	}
+
+	/**
+	 * Index of the next token that is not whitespace or a comment.
+	 *
+	 * @param array $tokens Tokens.
+	 * @param int   $i      Start.
+	 * @return int|null
+	 */
+	private static function next_code( array $tokens, $i ) {
+		$count = count( $tokens );
+		for ( ; $i < $count; $i++ ) {
+			if ( is_array( $tokens[ $i ] ) && in_array( $tokens[ $i ][0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				continue;
+			}
+			return $i;
+		}
+		return null;
+	}
+
+	/**
+	 * Index of the token that ends a value: the first of the stop characters
+	 * outside any brackets.
+	 *
+	 * @param array    $tokens Tokens.
+	 * @param int      $i      Start of the value.
+	 * @param string[] $stops  Characters that end the value.
+	 * @return int|null
+	 */
+	private static function value_end( array $tokens, $i, array $stops ) {
+		$depth = 0;
+		$count = count( $tokens );
+		for ( ; $i < $count; $i++ ) {
+			$t = is_array( $tokens[ $i ] ) ? $tokens[ $i ][1] : $tokens[ $i ];
+			if ( 0 === $depth && in_array( $t, $stops, true ) ) {
+				return $i;
+			}
+			if ( in_array( $t, array( '(', '[', '{', '${' ), true ) || ( is_array( $tokens[ $i ] ) && in_array( $tokens[ $i ][0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+				++$depth;
+			} elseif ( in_array( $t, array( ')', ']', '}' ), true ) ) {
+				--$depth;
+				if ( $depth < 0 ) {
+					return null;
+				}
+			}
+		}
+		return null;
 	}
 
 	/**
