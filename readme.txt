@@ -4,7 +4,7 @@ Tags: migration, duplicate, staging, deploy, backup
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,9 @@ Everything runs in one request, so very large sites may hit the host's time limi
 No. Packages contain the full database, including password hashes. Delete old packages, and always delete the installer files after a move.
 
 == Changelog ==
+
+= 0.4.1 =
+* Security: keys and salts are removed from the packaged wp-config.php however they are declared (any define() style or const). If one cannot be removed, the package leaves wp-config.php out and the installer starts from wp-config-sample.php.
 
 = 0.4.0 =
 * Changed: renamed to ToyPig Relocate – Site Migration & Sync (slug `toypig-relocate`).

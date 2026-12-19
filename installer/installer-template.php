@@ -504,9 +504,13 @@ final class Relocate_Installer {
 			return addcslashes( $v, "\\'" );
 		};
 		$set = function ( $const, $value, $add_if_missing = false ) use ( &$config, $esc ) {
-			$pattern = '/define\(\s*([\'"])' . $const . '\1\s*,\s*(?:([\'"]).*?(?<!\\\\)\2|[^)]*?)\s*\)/s';
+			$pattern = '/\\\\?define\s*\(\s*([\'"])' . $const . '\1\s*,\s*(?:([\'"]).*?(?<!\\\\)\2|[^)]*?)\s*\)/is';
 			$line    = "define( '{$const}', " . ( is_bool( $value ) ? ( $value ? 'true' : 'false' ) : "'" . $esc( $value ) . "'" ) . ' )';
-			if ( preg_match( $pattern, $config ) ) {
+			// A key or salt the package declared with const holds the placeholder.
+			$const_pattern = '/((?:\bconst\s+|,\s*)' . $const . '\s*=\s*)\'put your unique phrase here\'/';
+			if ( ! is_bool( $value ) && preg_match( $const_pattern, $config ) ) {
+				$config = preg_replace_callback( $const_pattern, function ( $m ) use ( $value, $esc ) { return $m[1] . "'" . $esc( $value ) . "'"; }, $config, 1 );
+			} elseif ( preg_match( $pattern, $config ) ) {
 				$config = preg_replace_callback( $pattern, function () use ( $line ) { return $line; }, $config, 1 );
 			} elseif ( $add_if_missing ) {
 				$config = preg_replace_callback(
