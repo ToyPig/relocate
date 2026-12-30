@@ -254,6 +254,34 @@ if ( ! class_exists( 'Relocate_Files' ) ) :
 		}
 
 		/**
+		 * Writes a file without following a symbolic link at its path: the
+		 * content goes to a new temp file that is then renamed into place,
+		 * which replaces a link rather than writing through it.
+		 *
+		 * @param string $path    Target path.
+		 * @param string $content Content.
+		 * @param int    $mode    Permissions for the new file.
+		 * @throws RuntimeException When the file cannot be written.
+		 */
+		public static function write_file( $path, $content, $mode = 0644 ) {
+			if ( is_dir( $path ) ) {
+				throw new RuntimeException( esc_html( 'Cannot write ' . $path . ': a folder is in the way.' ) );
+			}
+			$tmp = dirname( $path ) . '/.relocate-' . self::token() . '.tmp';
+			$out = @fopen( $tmp, 'xb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+			if ( ! $out ) {
+				throw new RuntimeException( esc_html( 'Cannot write ' . $path . ' (check folder permissions).' ) );
+			}
+			$written = fwrite( $out, (string) $content ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+			fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			@chmod( $tmp, $mode ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+			if ( strlen( (string) $content ) !== $written || ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename
+				@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+				throw new RuntimeException( esc_html( 'Cannot replace ' . $path ) );
+			}
+		}
+
+		/**
 		 * Random token.
 		 *
 		 * @param int $bytes Bytes of entropy.

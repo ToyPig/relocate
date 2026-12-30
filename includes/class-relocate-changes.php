@@ -36,6 +36,38 @@ class Relocate_Changes {
 	}
 
 	/**
+	 * The options each settings group may change on the receiving site.
+	 * Anything else in a bundle is ignored. The customizer group is limited
+	 * to the active theme's mods instead (custom_logo is its only ref).
+	 *
+	 * @return array<string,array{values:string[],refs:string[]}>
+	 */
+	public static function option_group_keys() {
+		return array(
+			'identity'   => array(
+				'values' => array( 'blogname', 'blogdescription' ),
+				'refs'   => array(),
+			),
+			'reading'    => array(
+				'values' => array( 'show_on_front', 'posts_per_page' ),
+				'refs'   => array( 'page_on_front', 'page_for_posts' ),
+			),
+			'permalinks' => array(
+				'values' => array( 'permalink_structure', 'category_base', 'tag_base' ),
+				'refs'   => array(),
+			),
+			'customizer' => array(
+				'values' => array(),
+				'refs'   => array( 'custom_logo' ),
+			),
+			'site_icon'  => array(
+				'values' => array(),
+				'refs'   => array( 'site_icon' ),
+			),
+		);
+	}
+
+	/**
 	 * Selectable file areas. Each maps to a folder through Relocate_Paths.
 	 *
 	 * @return array<string,string> area => label

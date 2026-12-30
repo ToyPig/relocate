@@ -534,9 +534,23 @@ class Relocate_Receiver {
 	 * @param array $bundle Bundle.
 	 */
 	private function apply_options( array $groups, array $bundle ) {
+		$allowed = Relocate_Changes::option_group_keys();
 		foreach ( $groups as $group => $data ) {
-			$values = isset( $data['values'] ) ? (array) $data['values'] : array();
-			$refs   = isset( $data['refs'] ) ? (array) $data['refs'] : array();
+			if ( ! is_string( $group ) || ! isset( $allowed[ $group ] ) || ! is_array( $data ) ) {
+				/* translators: %s: settings group */
+				$this->warnings[] = sprintf( __( 'Unknown settings group "%s" ignored.', 'toypig-relocate' ), sanitize_key( (string) $group ) );
+				continue;
+			}
+			$values = isset( $data['values'] ) && is_array( $data['values'] ) ? $data['values'] : array();
+			$refs   = isset( $data['refs'] ) && is_array( $data['refs'] ) ? $data['refs'] : array();
+			// Only the options this group stands for; never any other option name from the bundle.
+			$refs = array_intersect_key( $refs, array_flip( $allowed[ $group ]['refs'] ) );
+			if ( 'customizer' === $group ) {
+				// Theme mods only; these three point at local ids and are handled elsewhere.
+				unset( $values['nav_menu_locations'], $values['custom_css_post_id'], $values['custom_logo'] );
+			} else {
+				$values = array_intersect_key( $values, array_flip( $allowed[ $group ]['values'] ) );
+			}
 
 			if ( 'customizer' === $group ) {
 				if ( get_stylesheet() !== $bundle['stylesheet'] ) {
