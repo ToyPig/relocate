@@ -4,7 +4,7 @@ Tags: migration, duplicate, staging, deploy, backup
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.4.1
+Stable tag: 0.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,12 @@ Everything runs in one request, so very large sites may hit the host's time limi
 No. Packages contain the full database, including password hashes. Delete old packages, and always delete the installer files after a move.
 
 == Changelog ==
+
+= 0.4.2 =
+* Security: a pushed bundle can only change the options that belong to the settings groups it names (site title and tagline, reading, permalinks, site icon, and the active theme's Customizer settings).
+* Installer: wp-config.php settings are updated with PHP's tokenizer, so define() and const declarations, conditional and computed values are all replaced. The result is checked to be valid PHP before it is written.
+* Installer: wp-config.php and .htaccess are written without following symbolic links.
+* Installer: no longer changes PHP's error reporting or display settings.
 
 = 0.4.1 =
 * Security: keys and salts are removed from the packaged wp-config.php however they are declared (any define() style or const). If one cannot be removed, the package leaves wp-config.php out and the installer starts from wp-config-sample.php.

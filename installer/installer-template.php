@@ -15,8 +15,6 @@ defined( 'ABSPATH' ) || exit; // Stripped from the generated installer.
 
 // phpcs:disable
 
-error_reporting( E_ALL & ~E_DEPRECATED & ~E_NOTICE );
-ini_set( 'display_errors', '0' );
 if ( function_exists( 'mysqli_report' ) ) {
 	mysqli_report( MYSQLI_REPORT_OFF );
 }
@@ -489,60 +487,68 @@ final class Relocate_Installer {
 	private function write_config( array $manifest, array $c ) {
 		$zip = new ZipArchive();
 		$zip->open( $this->archive_path() );
-		$config = $zip->getFromName( 'files/wp-config.php' );
+		$packed = $zip->getFromName( 'files/wp-config.php' );
 		$zip->close();
 
-		if ( false === $config ) {
-			$sample = $this->dir . '/wp-config-sample.php';
-			if ( ! is_file( $sample ) ) {
-				throw new RuntimeException( 'No wp-config.php in the package and no wp-config-sample.php to start from.' );
+		$sample = $this->dir . '/wp-config-sample.php';
+		$config = false === $packed ? null : $this->edit_config( $packed, $manifest, $c );
+		if ( null === $config ) {
+			if ( false !== $packed ) {
+				$this->log[] = 'The packed wp-config.php could not be updated safely, so the new one starts from wp-config-sample.php. Copy any custom settings across by hand.';
 			}
-			$config = file_get_contents( $sample );
+			if ( ! is_file( $sample ) || is_link( $sample ) ) {
+				throw new RuntimeException( 'No usable wp-config.php in the package and no wp-config-sample.php to start from.' );
+			}
+			$config = $this->edit_config( file_get_contents( $sample ), $manifest, $c );
+			if ( null === $config ) {
+				throw new RuntimeException( 'Could not write a valid wp-config.php from wp-config-sample.php.' );
+			}
 		}
 
-		$esc = function ( $v ) {
-			return addcslashes( $v, "\\'" );
-		};
-		$set = function ( $const, $value, $add_if_missing = false ) use ( &$config, $esc ) {
-			$pattern = '/\\\\?define\s*\(\s*([\'"])' . $const . '\1\s*,\s*(?:([\'"]).*?(?<!\\\\)\2|[^)]*?)\s*\)/is';
-			$line    = "define( '{$const}', " . ( is_bool( $value ) ? ( $value ? 'true' : 'false' ) : "'" . $esc( $value ) . "'" ) . ' )';
-			// A key or salt the package declared with const holds the placeholder.
-			$const_pattern = '/((?:\bconst\s+|,\s*)' . $const . '\s*=\s*)\'put your unique phrase here\'/';
-			if ( ! is_bool( $value ) && preg_match( $const_pattern, $config ) ) {
-				$config = preg_replace_callback( $const_pattern, function ( $m ) use ( $value, $esc ) { return $m[1] . "'" . $esc( $value ) . "'"; }, $config, 1 );
-			} elseif ( preg_match( $pattern, $config ) ) {
-				$config = preg_replace_callback( $pattern, function () use ( $line ) { return $line; }, $config, 1 );
-			} elseif ( $add_if_missing ) {
-				$config = preg_replace_callback(
-					'/(\/\*\s*That\'s all, stop editing!.*?\*\/)/s',
-					function ( $m ) use ( $line ) { return $line . ";\n\n" . $m[1]; },
-					$config,
-					1,
-					$done
-				);
-				if ( ! $done ) {
-					$config = preg_replace( '/^<\?php\s*/', "<?php\n{$line};\n", $config, 1 );
-				}
-			}
-		};
+		$file = $this->dir . '/wp-config.php';
+		if ( is_link( $file ) ) {
+			$this->log[] = 'wp-config.php was a symbolic link; it has been replaced with a real file (whatever it pointed to was not touched).';
+		}
+		// Writes a new file and renames it into place, so a symbolic link at
+		// wp-config.php is replaced rather than followed.
+		Relocate_Files::write_file( $file, $config, 0640 );
+		$this->log[] = 'Wrote wp-config.php with the new database details and fresh security keys.';
+	}
 
-		$set( 'DB_NAME', $c['name'] );
-		$set( 'DB_USER', $c['user'] );
-		$set( 'DB_PASSWORD', $c['pass'] );
-		$set( 'DB_HOST', $c['host'] );
-		$set( 'WP_ENVIRONMENT_TYPE', $c['env'], true );
-		$set( 'WP_HOME', $c['url'] );
-		$set( 'WP_SITEURL', $c['siteurl'] );
+	/**
+	 * Puts the new site's settings into a wp-config.php.
+	 *
+	 * Every declaration of each setting is changed, whether it was written
+	 * with define() or const and whatever its value was.
+	 *
+	 * @return string|null The new code, or null if the result would not be valid PHP
+	 *                     or a setting could not be found.
+	 */
+	private function edit_config( $code, array $manifest, array $c ) {
+		$config = new Relocate_Config_File( $code );
+		if ( ! $config->is_valid() ) {
+			return null;
+		}
+
+		// The database must be the new one. If wp-config.php gets these from
+		// somewhere the installer cannot see, declare them first so they win.
+		foreach ( array( 'DB_NAME' => $c['name'], 'DB_USER' => $c['user'], 'DB_PASSWORD' => $c['pass'], 'DB_HOST' => $c['host'] ) as $const => $value ) {
+			$config->set( $const, $value, 'top' );
+		}
+		$config->set( 'WP_ENVIRONMENT_TYPE', $c['env'], 'end' );
+		$config->set( 'WP_HOME', $c['url'] );
+		$config->set( 'WP_SITEURL', $c['siteurl'] );
 		if ( 'production' === $c['env'] ) {
-			$set( 'WP_DEBUG', false );
+			$config->set( 'WP_DEBUG', false );
+			$config->set( 'WP_DEBUG_DISPLAY', false );
 		}
 
 		// Fresh salts: everyone logs in again, old cookies stop working.
 		// (The package never contains the old ones.)
 		foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' ) as $salt ) {
-			$set( $salt, $this->salt(), true );
+			$config->set( $salt, $this->salt(), 'end' );
 		}
-		$set( 'WP_CACHE_KEY_SALT', $this->salt() );
+		$config->set( 'WP_CACHE_KEY_SALT', $this->salt() );
 
 		// Folders that lived outside the old WordPress folder were packed at
 		// their usual place inside it, so drop the settings that pointed away.
@@ -555,33 +561,27 @@ final class Relocate_Installer {
 		);
 		foreach ( $moved as $area ) {
 			foreach ( isset( $defines[ $area ] ) ? $defines[ $area ] : array() as $const ) {
-				$config = preg_replace_callback(
-					'/^([^\S\n]*)(define\(\s*([\'"])' . $const . '\3\s*,.*?\)\s*;)/m',
-					function ( $m ) { return $m[1] . '// Turned off by the Relocate installer: ' . $m[2]; },
-					$config
-				);
+				$config->remove( $const );
 			}
 		}
 		if ( $moved ) {
 			$this->log[] = 'Folders that were outside the old WordPress folder are now in their usual place inside the site.';
 		}
 
-		$config = preg_replace_callback(
-			'/\$table_prefix\s*=\s*([\'"]).*?\1\s*;/',
-			function () use ( $c, $esc ) { return "\$table_prefix = '" . $esc( $c['prefix'] ) . "';"; },
-			$config,
-			1
-		);
+		$config->set_variable( 'table_prefix', $c['prefix'] );
 
-		if ( false === file_put_contents( $this->dir . '/wp-config.php', $config ) ) {
-			throw new RuntimeException( 'Could not write wp-config.php.' );
+		if ( ! $config->is_valid() ) {
+			return null;
 		}
-		@chmod( $this->dir . '/wp-config.php', 0640 );
-		$this->log[] = 'Wrote wp-config.php with the new database details and fresh security keys.';
+		return $config->code();
 	}
 
 	private function write_htaccess( $url ) {
 		$file = $this->dir . '/.htaccess';
+		if ( is_link( $file ) ) {
+			$this->log[] = '.htaccess is a symbolic link, so it was left alone. Check its RewriteBase by hand.';
+			return;
+		}
 		if ( is_file( $file ) ) {
 			$content = file_get_contents( $file );
 			if ( false !== strpos( $content, 'RewriteBase' ) ) {
@@ -589,7 +589,7 @@ final class Relocate_Installer {
 				$base    = rtrim( (string) $path, '/' ) . '/';
 				$content = preg_replace( '/RewriteBase\s+\S+/', 'RewriteBase ' . $base, $content );
 				$content = preg_replace( '#RewriteRule \. \S*index\.php \[L\]#', 'RewriteRule . ' . $base . 'index.php [L]', $content );
-				file_put_contents( $file, $content );
+				Relocate_Files::write_file( $file, $content, 0644 );
 			}
 		}
 	}

@@ -439,7 +439,7 @@ class Relocate_Package {
 	public static function write_installer( $path, array $config ) {
 		$template = file_get_contents( RELOCATE_DIR . '/installer/installer-template.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$library  = '';
-		foreach ( array( 'class-relocate-search-replace.php', 'class-relocate-database.php', 'class-relocate-files.php' ) as $file ) {
+		foreach ( array( 'class-relocate-search-replace.php', 'class-relocate-database.php', 'class-relocate-files.php', 'class-relocate-config-file.php' ) as $file ) {
 			$code     = file_get_contents( RELOCATE_DIR . '/lib/' . $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 			$library .= "\n" . preg_replace( '/^<\?php\s*/', '', $code ) . "\n";
 		}
